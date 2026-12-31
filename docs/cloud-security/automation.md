@@ -65,7 +65,14 @@ done
     up across every org you manage — `limacharlie cloudsec fleet overview`
     (see the [CLI](cli.md)), the multi-org `fleet/overview` route (see the
     [API Reference](api-reference.md)), and the console's Cloud Security Fleet
-    view. It's the MSSP read half of the same fleet story.
+    view.
+
+    The console view also lists the rules that are open in more than one tenant.
+    **Apply across tenants** applies one action to the tenants you pick: suppress
+    the rule or remove that suppression, disposition its open findings, exclude
+    accounts from collection, or assign a compliance framework. A suppression
+    applied this way also covers critical findings. Every write is authorized
+    per organization, so a refusal in one tenant does not stop the others.
 
 ## Suppression rules (finding disposition policy)
 
@@ -215,7 +222,8 @@ shape.
 
 Add `?format=csv` to `findings`, `inventory`, `compliance`, or `query` to
 stream the result as a CSV attachment instead of JSON. Filter parameters apply;
-paging parameters are ignored, because the export owns its own walk:
+paging parameters are ignored unless you set `max_rows` (below), because the
+export owns its own walk:
 
 ```bash
 curl -H "Authorization: Bearer $JWT" \
@@ -227,7 +235,10 @@ The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algori
 
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
-`#`-comment row as the truncation notice. **`compliance` and `query`** are
+`#`-comment row as the truncation notice. To export a larger set, add `max_rows`
+(1 to 100,000): the export stops after about that many rows and ends with a row
+that starts with `# next_cursor=<token>`. Repeat the request with the same filters,
+`max_rows` and `cursor=<token>` until no such row comes back. **`compliance` and `query`** are
 single-shot: one evaluation or one query execution produces the whole result, so
 there is nothing to walk and the CSV is exactly that result in row form.
 

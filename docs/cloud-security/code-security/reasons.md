@@ -82,6 +82,9 @@ If `chain` is null, the top-level `reason` is `feature_disabled` or
 | `lineage_candidate` | `push_build_provenance` | A source repository is linked, but the exact build commit is not proven. |
 | `lineage_ambiguous` | `resolve_provenance_conflict` | Several sources match. |
 | `lineage_stale` | `retry_later` | The image lineage expired. It is refreshed on the next image scan. |
+| `lineage_not_established` | `push_build_provenance` | No current source link exists for this image digest. |
+| `inventory_unresolved_workloads` | `deploy_by_digest` | A workload's image could not be resolved to a digest, so it might run this image. "Not running" cannot be stated. |
+| `not_applicable_image_not_running` | none | No collected workload runs this image, so the exposure and runtime stages do not apply. |
 | `exposure_not_established` | `review_manually` | Nothing establishes exposure. That does not prove the resource is unexposed. |
 | `finding_not_open` | `review_finding` | The finding is not open, so its exposure facts are not current. |
 | `runtime_not_checked` | `run_runtime_check` | No runtime check was part of this read. Add `runtime=true` or run a check. |
@@ -97,7 +100,9 @@ If `chain` is null, the top-level `reason` is `feature_disabled` or
 
 Stages that are proven carry a positive reason instead: `code_location`,
 `iac_origin`, `exposure_established`, `response_executed`,
-`remediation_verified`.
+`remediation_verified` and `image_not_running`. The last one means that a
+complete, current workload inventory shows no collected Cloud Run or GKE
+workload running this image.
 
 ### Code-to-cloud attribution
 
@@ -247,7 +252,7 @@ Reasons on a verdict:
 | `reason` | Action | Meaning |
 |---|---|---|
 | `no_evidence` | `wait_for_collection` | No runtime evidence has been recorded yet. |
-| `expired` | `run_runtime_check` | The evidence is past its 30-minute window. |
+| `expired` | `run_runtime_check` | The evidence is past its 15-minute window. |
 | `not_relevant` | `run_runtime_check` | The package was not watched when the evidence was recorded. |
 | `window_short` | `wait_for_collection` | The telemetry window is too short to support a claim. |
 | `window_interrupted` | `check_sensor_health` | The telemetry window was interrupted. |
@@ -282,7 +287,7 @@ The `error` field on `/findings/{id}/remediations`, `/remediations/...` and
 | 409 | `target_changed` | The target changed after you reviewed it. Reload and review again. |
 | 410 | `approval_expired` | The approval window closed. Request a new run. |
 | 422 | `action_unavailable` | The action is not enabled, the playbook is not installed, or the finding is not one this action can fix. |
-| 429 | `capacity` | Your organization has 100 active runs, or the finding has 10. Wait for runs to finish. |
+| 429 | `capacity` | Your organization has 100 active runs, or the finding has 10. Runs that open a pull request are limited to 50 and 5. Wait for runs to finish. |
 | 503 | `disabled` | Remediation is not enabled for your organization. `cancel` still works. |
 | 502, 503 | `unavailable` | A backend failure. Try again. |
 
@@ -337,6 +342,7 @@ validation templates that are not generally available.
 | `effector_unavailable`, `executor_unavailable` | `contact_support` | A service the playbook needed refused or failed. |
 | `effect_unconfirmed` | `review_manually` | The change was applied, but reading it back did not confirm it. |
 | `control_ended` | `request_remediation` | The temporary control had already ended, or too little of its window was left. |
+| `access_restricted` | `review_manually` | An access tag (`acl:`) on the sensor does not allow the requester or the approver, so the sensor was not isolated. |
 
 ### Verification
 

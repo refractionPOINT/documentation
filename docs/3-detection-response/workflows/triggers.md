@@ -30,6 +30,12 @@ Keep the key with the exact request and repeat it to recover a lost reply;
 a new key can start another run. A receipt is not a result: read the run to
 follow it. One caller can start 36,000 runs an hour in an organization.
 
+With `--wait SECONDS`, `run start` waits until the run has ended, at most
+that long, and prints the run with `ok`. The exit status is 0 only when the
+run completed, and 4 otherwise. When the time is up first, `wait` says why
+(`wait_timeout`, `unavailable`, `limit_reached` or `refused`), and the run goes
+on. While the run waits for a person, stderr names the command for it.
+
 ## Keyed starts
 
 A start with a `key` batches events per entity. The key space is
@@ -100,7 +106,10 @@ A start over a limit is refused, never dropped silently. The API answers
 `budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
 `LIMIT_REACHED`, the policy field and its value, for example
 `queue.max_total is reached: 100000 events may wait for the workflow`. A
-[health event](operations.md#health-events) names the limit too. A paused workflow refuses keyed events at the gate, so it
+[health event](operations.md#health-events) names the limit too. An alert
+from a D&R rule above `max_events_per_hour` or `max_events_per_source_hour`
+waits instead; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
+A paused workflow refuses keyed events at the gate, so it
 does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
@@ -138,7 +147,7 @@ warns about such a rule when it syncs it.
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -153,6 +162,11 @@ respond:
 Critical detections start scoring at once. A low-priority detection starts
 a run that waits 15 minutes while more detections for the same host queue
 up. A later critical detection for that host wakes it.
+
+The rule matches only detections that have a `priority`, because a
+detection has one only when the rule that raised it set it. A `$path` has no
+default: on a detection without `priority`, this start would be refused with
+`inputs_missing`. See [Fields that can be missing](#fields-that-can-be-missing).
 
 On `target: detection` the detection's fields are at the top level: write
 `.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
@@ -169,8 +183,38 @@ the API or `detection.get@1` was stored, and storing adds fields such as
 or `gen_time`. Test a rule with a detection as it was raised, not one read
 back from storage.
 
-`detection.get@1` does not return that event, so pass what the workflow
-needs in `inputs`. One line passes the whole event with its JSON types:
+A new or changed rule usually takes effect a few seconds after you save it.
+That holds for every D&R rule, not only for those that start workflows. An
+event that arrives before then doesn't start the workflow, and isn't caught up
+later. When you test a new rule, wait about 10 seconds before you send the
+test event, or send it again.
+
+A new organization has no sensor to raise a detection. To try a rule there,
+write it on the `audit` target, which fires on changes to the organization
+itself. This rule fires when somebody saves a Secret, also a new value of
+one, and passes the Secret's name:
+
+```yaml
+detect:
+  target: audit
+  event: hive_set
+  op: is
+  path: entity/hive_name
+  value: secret
+respond:
+  - action: start workflow
+    workflow: my-workflow
+    inputs:
+      record: '{{ .entity.hive_record_name }}'
+```
+
+Name the rule in the policy's `dr_rules`, then save any Secret, for example
+with `limacharlie secret set`, to start a run.
+
+`detection.get@1` returns the event that the rule matched, unless it is too
+large (`detect_omitted`). Passing what the workflow needs in `inputs` saves
+that read, and nothing is left out for size within the limits of a start. One
+line passes the whole event with its JSON types:
 
 ```yaml
     inputs:
@@ -202,7 +246,7 @@ A workflow can also read the events around the detection later with
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
 | `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
@@ -222,9 +266,63 @@ organization. Its `reason` is a
 gives fewer reasons.
 
 A start is also refused when a value that the rule rendered can't be used, for
-one of the reasons in this table. For now, such a refusal sends no event. It is
-only in the organization's error list, under **Platform Logs > Errors** in the
-web app or with `limacharlie org errors`.
+one of the reasons in this table. Then the workflow never starts for that
+alert. The rule's organization gets a `workflow_trigger_refused` event with
+that `reason`, and the refusal is in the organization's error list, under
+**Platform Logs > Errors** in the web app or with `limacharlie org errors`,
+which needs `audit.get`.
+
+A rule can also start a workflow from a `workflow_trigger_refused` event, or
+from a detection made from one. When that start is refused, for any reason, no
+other event is sent: the refusal is only in the error list. This way a refusal
+doesn't lead to one event after another. The exception is a start that
+[waited too long](#when-a-start-cant-begin-at-once), with `START_TOO_OLD`:
+it still sends one.
+
+Each of our servers sends `workflow_trigger_refused` at most once a minute
+for a rule and reason. An organization whose sensors are spread over several
+servers can therefore get several in the same minute. Only a start given up
+because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`,
+`REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for
+a rule and reason in the whole region. A rule that sends a message or opens a
+ticket for each event needs its own `suppression`, as in the example below.
+
+To hear about these, add a rule on the `deployment` stream. This one raises
+at most one detection every 10 minutes for each rule, workflow and reason, so
+your usual outputs carry it without a flood:
+
+```yaml
+detect:
+  target: deployment
+  event: workflow_trigger_refused
+  op: exists
+  path: event/rule
+respond:
+  - action: report
+    name: workflow-start-refused
+    suppression:
+      max_count: 1
+      period: 10m
+      is_global: true
+      keys:
+        - workflow-start-refused
+        - '{{ .event.rule }}'
+        - '{{ .event.workflow }}'
+        - '{{ .event.reason }}'
+```
+
+The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
+a field that a rule needs and an alert lacks, match `event/reason` against
+`inputs_missing` and `field_missing`. The rule in
+[Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
+covers every Workflows event, with one detection for each event. When you use
+both, take `workflow_trigger_refused` out of that rule's `events`.
+
+`limacharlie workflow validate --rules` finds many of these rules before they
+run: it warns with `field_may_be_missing` when a rule needs a field that an
+alert may not have, and with `field_not_live` when it reads a field, such as
+`ts`, that only a stored alert has. See
+[Check the policy and the rules offline](releases.md#check-the-policy-and-the-rules-offline).
 
 | Reason | Cause |
 | --- | --- |
@@ -235,23 +333,37 @@ web app or with `limacharlie org errors`.
 | `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
 | `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
 | `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
-| `acl_restricted` | The rule matched content restricted by a resource ACL |
+| `acl_restricted` | The rule matched content restricted by a resource ACL, and its `acl_scopes` doesn't cover every scope on it. Also when part of the content couldn't be read for its scopes, or it has an `acl:` tag that isn't a valid scope name. |
 
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
-A match on content restricted by a resource ACL cannot start a workflow.
-See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+A match on content restricted by a resource ACL starts a workflow only when the
+rule's `acl_scopes` covers every scope on the content, by name, or with `*`
+through the scopes that the rule's author holds; see
+[Resource ACLs: D&R rules](../../7-administration/access/resource-acls.md#dr-rules).
+Content of which a part couldn't be read for its scopes, or that has an `acl:`
+tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
+it. Every such start is refused with `acl_restricted`, which sends the event
+and the error-list line of the other [refused starts](#refused-starts). See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 
 An alert whose workflow can't start right away is not lost. When the
 workflow engine does not answer, Workflows keeps the start and runs it later,
-once the engine is back.
+once the engine is back. An alert above an hourly limit of the workflow waits
+the same way; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
 
 The policy's `max_start_delay_seconds` says how late a start may still begin:
-0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
-that could not begin on time is refused. No start ever begins more than 6
-hours late. Change it like any [live control](governance.md#live-controls).
+0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. No start ever
+begins more than 6 hours late. A start that is less than a minute late
+counts as on time, whatever the setting, so `max_start_delay_seconds` from 1
+to 59 does the same as 60. With `0`, such a start still runs, and one that
+arrives later, for example after an outage, is refused with `START_TOO_OLD`.
+`0` also means that a start never waits: when an hourly limit, `max_active`,
+a full queue or the start pace holds a D&R start, it is refused at once with
+`START_TOO_OLD`. A webhook or API start that the start pace holds is refused
+with `CAPACITY_BUSY`; see
+[When an organization starts very many runs](#when-an-organization-starts-very-many-runs). Change it like any [live control](governance.md#live-controls).
 
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
@@ -280,11 +392,10 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
-                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
-                    operation_key=alert["detect_id"])
     if w.branch("fresh", trigger["late_ms"] < 600000):
-        await w.effect("page_on_call", page, timeout_s=30)
+        await w.effect("page_on_call", "http.send@1", connection="pager", target=alert["host"],
+                       args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                       operation_key=alert["detect_id"], timeout_s=300)
     return {"paged": trigger["late_ms"] < 600000}
 ```
 
@@ -315,7 +426,7 @@ starts then begin later. Nothing is refused for good, except as below.
   paused, is refused as always and does not wait. A pause also ends the
   starts that already wait: they do not run after it.
 - No start waits longer than `max_start_delay_seconds` (2 hours by
-  default). A rule's start that would wait longer is dropped: the rule's
+  default, and at least a minute unless it is 0). A rule's start that would wait longer is dropped: the rule's
   organization gets a [`workflow_trigger_refused`](operations.md#health-events)
   event with `START_TOO_OLD`, and the start counts in `too_old`. A webhook or
   API start that would wait longer is refused with `CAPACITY_BUSY`: nothing
@@ -329,20 +440,93 @@ wait in the last hour, in `starts_held_last_hour`, and the
 [`workflow_starts_late`](operations.md#health-events) event has
 `reason: start_pace`, with `count`, `late_ms` and `too_old`. Waiting does
 not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
-counts the starts that were dropped. No number says how many starts wait
-right now.
+counts the rule starts that were dropped. Each of them also counts in
+`lost_starts_last_hour` and makes `state` `alerting`, for as long as it is
+counted: this clock hour and the one before. A webhook or API start refused
+with `CAPACITY_BUSY` is in neither number. No number says how many starts
+wait right now.
+
+### Alerts above an hourly limit
+
+When a workflow reaches `max_starts_per_hour`, `max_events_per_hour` or
+`max_events_per_source_hour`, further alerts from D&R rules wait. Starts by
+people, webhooks and API keys are still refused at once with
+`LIMIT_REACHED`. `max_active` is not an hourly limit: see
+[Admission](governance.md#admission).
+
+- An alert waits at most `max_start_delay_seconds` (2 hours by default).
+  Then it expires and never runs. The rule's organization, also a tenant,
+  gets a [`workflow_trigger_refused`](operations.md#health-events) event
+  with `START_TOO_OLD`: one per workflow, rule and reason, with `count`, not
+  one per alert. With `max_start_delay_seconds: 0`, an alert above the
+  limit is refused at once.
+- New alerts go first. An alert that matched in the current hour may use the
+  whole limit. Waiting alerts start when the limit leaves room that new
+  alerts are not expected to need, judged by how many alerts matched in each
+  of the last three hours. For `max_events_per_source_hour`, the last hours
+  don't count: waiting alerts get only the share described next.
+- After an outage or a burst, waiting alerts start only as fast as the limit
+  leaves room. After one large burst, their share of the limit grows evenly
+  through each UTC hour. For a burst in the 1:00 hour, waiting alerts may
+  use a quarter of the limit at 2:15 and half of it at 2:30. That goes on for
+  up to three hours, also when no new alert comes. Raise the limit for a
+  while to let them in sooner.
+- A new burst that follows a quiet hour can find the room taken by older
+  alerts. An alert that finds none waits for the next hour.
+- The hours are UTC clock hours. A start counts in the hour in which its run
+  begins, in `starts_last_hour`, in the limits and in
+  `monitor.volume_per_hour`.
+- An alert with a key that a run already has joins that run, also when
+  `max_starts_per_hour` is reached.
+
+What you see:
+
+- [Health](operations.md#numbers) has `starts_waiting_for_limit`, with one
+  entry for each limit that holds alerts now or let some expire, and the
+  expired ones in `expired_last_hour`. An entry can
+  exist while the limit itself is not reached, for example after an outage,
+  when old alerts wait because the room is kept for new ones.
+- While the limit is reached, `state` is `alerting` from the first alert
+  that has to wait, as for every other limit. When alerts wait although the
+  limit is not reached, `state` stays `ok`, and becomes `alerting` once one
+  of them expires.
+- A waiting alert counts in `starts_held_last_hour`, never in
+  `refusals_last_hour`. Each alert counts once: it waits, starts late or
+  expires.
+- [`workflow_limit_reached`](operations.md#health-events) comes with
+  `starts_wait: true`. `workflow_limit_cleared` comes when the clock hour
+  ends, or within about 5 minutes after somebody raises the limit.
+- [`workflow_starts_late`](operations.md#health-events) has
+  `reason: start_limit`, with the same fields as for other late starts:
+  `count` for the alerts that began late, `too_old` for those that expired.
+- `limacharlie workflow fleet attention --kind start_limit --all` lists the
+  workflows with such alerts in all your organizations; see
+  [A view over all organizations](multi-org.md#a-view-over-all-organizations).
 
 ### Fields that can be missing
 
-Not every detection has a hostname. A template that names a field the event
-does not have fails the action, and no run starts. Give it a fallback with
-`default`:
+Not every detection has a hostname, and not every rule sets
+`detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
+a `$path`, that names a field the detection does not have fails the action:
+the workflow never starts for that alert. The start is refused with
+`inputs_missing`, which you see as a `workflow_trigger_refused` event and as a
+line under **Platform Logs > Errors**; see
+[refused starts](#refused-starts). Give every
+field that can be missing a fallback with `default`:
 
 | Where | Write | Result when the field is missing |
 | --- | --- | --- |
+| `inputs` | `'{{ default "" .detect_mtd.level }}'` | Empty text |
 | `inputs` | `'{{ default "" .detect.event.USER_NAME }}'` | Empty text |
 | `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
 | `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
+
+`{{ default "" .detect_mtd.level }}` also works when the detection has no
+`detect_mtd` at all. An empty or unknown level still needs a fallback in the
+workflow before it becomes the `severity` of
+[`cases.create@2`](actions.md#native-cases-creation): a word outside that
+list fails the step. The case page shows
+[the mapping](actions.md#native-cases-creation).
 
 `default ""` does not work in `key`: an empty key fails the action. A `$path`
 has no fallback, so use a template for a field that can be missing.

@@ -50,7 +50,6 @@ Each field in a schema is a `SchemaElement`:
 | `is_list` | bool | Whether this field accepts a list of items |
 | `display_index` | int | Controls the display order in the UI. Starts at **1** |
 | `default_value` | any | Default value, applied by the platform when the field is absent |
-| `required` | bool | Marks the field required in the UI. Complements the schema-level `requirements` |
 | `object` | object | If `data_type` is `object` or `record`, the nested schema definition |
 | `enum_values` | list | If `data_type` is `enum`, the list of possible values |
 | `complex_enum_values` | list | If `data_type` is `complex_enum`, objects with `label`, `value`, `category_key` and `reference_link` |
@@ -114,7 +113,7 @@ The user selects a secret from their organization's secrets manager, and what is
 
 This applies to request parameters and to the configuration attached to requests. Event callbacks and configuration validation receive the configuration as stored, with the reference unresolved (see [Configuration Is Treated Differently](#configuration-is-treated-differently)).
 
-Substitution is triggered by the `hive://secret/` prefix, not by the field's type. A `secret` field holding anything else is passed through unchanged, so a caller can supply a literal value — do not assume a `secret` parameter always arrived by reference.
+Substitution happens only for top-level fields of type `secret` (including lists of them) whose value starts with `hive://secret/`. A reference in a field of another type, or in a `secret` nested inside an `object` or `record`, is passed through as is. A `secret` field holding anything else is also passed through unchanged, so a caller can supply a literal value. Do not assume a `secret` parameter always arrived by reference.
 
 This means an extension can integrate a credentialed third-party API without ever asking users to paste a key into extension-specific storage, and without holding long-lived customer credentials of its own. Prefer it over a `string` field for anything sensitive.
 
@@ -124,8 +123,8 @@ Secret resolution happens in the platform, so it does not happen under test. See
 
 | Name | Description |
 | --- | --- |
-| `json` | JSON editor. The value must parse as JSON |
-| `yaml` | YAML editor. The value must parse as YAML |
+| `json` | JSON editor. The value is a string that must parse as a JSON object. A top-level array or scalar is rejected |
+| `yaml` | YAML editor. The value is a string that must parse as a YAML mapping. A top-level list or scalar is rejected |
 | `yara_rule` | YARA rule editor |
 | `code` | Generic code. Accepted as a string, but see the caveat below |
 

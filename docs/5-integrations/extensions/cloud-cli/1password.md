@@ -17,7 +17,7 @@ Returns a list of all items the account has read access to by default.
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "op" }}'
+    tool: '{{ "op" }}'
     command_line: '{{ "item list" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```

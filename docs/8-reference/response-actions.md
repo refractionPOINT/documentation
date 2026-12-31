@@ -58,10 +58,15 @@ The `.mtd` namespace contains the metadata returned by lookup operators in the d
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 
 respond:
   - action: report
@@ -72,7 +77,7 @@ respond:
       is_global: true
       keys:
         - 'first-country'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
@@ -100,13 +105,15 @@ Here's an example of this:
     min_count: 3
     max_count: 3
     period: 24h
+    keys:
+      - 'high-alerts'
 ```
 
 The above example means the `high-alerts` detection will be generated at most once per 24 hours, and only after the rule the action belongs to has matched 3 times within that period.
 
 This could be useful if you wanted to create higher order alerts that trigger a different type of detection, or send a page alert to a SOC, when more than X alerts occurred on a single host per period.
 
-> Note: Both `min_count` and `max_count` must be specified when setting a threshold.
+> Note: Set `max_count` to the same value as `min_count` to run the action once per period. With `min_count` alone, the action runs on every match from the threshold on, until the period ends.
 
 ### Variable Count
 
@@ -267,6 +274,16 @@ Example:
   name: my-output
 ```
 
+### re-enroll
+
+Enrolls the sensor again, which gives it a new Sensor ID, and makes it reconnect. It takes no parameters and has no effect if the sensor is not connected.
+
+```yaml
+- action: re-enroll
+```
+
+It is meant for sensors installed on a cloned machine image. See [De-duplicate Cloned Sensors](../3-detection-response/examples.md#de-duplicate-cloned-sensors).
+
 ### rejoin network
 
 Removes the isolation status of a sensor that had it set using `isolate network`.
@@ -280,7 +297,6 @@ Removes the isolation status of a sensor that had it set using `isolate network`
 ```yaml
 - action: report
   name: my-detection-name
-  publish: true # defaults to true
   priority: 3   # optional
   metadata:     # optional & free-form
     author: Alice (alice@wonderland.com)
@@ -449,6 +465,23 @@ Removes a tag from a Hive record.
   tag: high-hit
 ```
 
+### webhook accept, webhook reject
+
+Marks a request sent to a [webhook adapter](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md) as accepted or rejected, before the sender gets an answer. Both actions only work in rules with [`target: webhook`](../3-detection-response/alternate-targets.md#webhook-target), and take no parameters.
+
+```yaml
+- action: webhook accept
+```
+
+```yaml
+- action: webhook reject
+```
+
+- `webhook reject` wins when rules disagree: one matching reject rule rejects the request.
+- A rejected request is still ingested. The sender is told that it was rejected, and its events are marked.
+- `webhook accept` matters when the webhook sets `default_reject`, which rejects every request that no rule accepts.
+- The webhook must have `dr_rules` enabled. See [Accepting and rejecting requests with D&R rules](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md#accepting-and-rejecting-requests-with-dr-rules-dr_rules).
+
 ### start ai agent
 
 Spawns a Claude AI session to perform automated investigation, analysis, or response actions. See [AI Sessions](../9-ai-sessions/index.md) for full documentation.
@@ -493,13 +526,14 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 
 | Parameter | Description |
 |-----------|-------------|
-| `name` | Session name. Supports template strings. (Inline mode only.) |
+| `name` | Session name. Supports template strings. (Both modes; in definition mode it defaults to the agent record's key.) |
 | `lc_uid_secret` | LimaCharlie User ID. Required when `lc_api_key_secret` is a user API key. Use `hive://secret/<name>`. (Inline mode only.) |
-| `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. (Inline mode only.) |
+| `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. (Both modes.) |
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. (Both modes.) |
+| `prompt` | In definition mode, extra instructions appended to the agent record's own prompt. See [Per-rule Augmentation](../9-ai-sessions/dr-sessions.md#per-rule-augmentation). (Required in inline mode, see above.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |
-| `profile_name` | Reference a saved profile by name. (Inline mode only.) |
+| `profile_name` | Has no effect on sessions that a D&R rule starts. Use an inline `profile` instead. |
 
 #### Example: Inline Mode
 
@@ -548,7 +582,7 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 
 ### start workflow
 
-Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL starts a workflow only when the rule's `acl_scopes` covers every scope on it, by name or with `*` through the scopes of the rule's author; otherwise the start is refused with `acl_restricted`. Content that couldn't be read for its scopes never starts one; see [From a D&R rule](../3-detection-response/workflows/triggers.md#from-a-dr-rule). Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
 
 ```yaml
 - action: start workflow
@@ -568,9 +602,9 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes with no control characters, used exactly as rendered. A key that renders empty fails the action. Saving the rule fails when the key's fixed text can never be valid, such as the newline a YAML `\|` block adds. |
 | `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. White space around the value is ignored. |
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
-| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, and the home policy must list the rule's organization in `source_orgs`. |
+| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, so an organization API key cannot save the rule: see [Save the rule in each tenant](../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant). The home policy must list the rule's organization in `source_orgs`. |
 
-On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. A detection has `priority` only when its rule set it, and a `$path` has no default. So put this example in a rule that matches only such detections, with `op: exists` and `path: priority`. Otherwise the start is refused with `inputs_missing`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
 
 ---
 

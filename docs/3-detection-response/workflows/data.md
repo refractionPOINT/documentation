@@ -68,11 +68,12 @@ depth, such as `tags` of `sensor.tag@1`. Such a value is kept whole. For an appr
 of the flow: a function that two `w.group` or `w.map` steps run repeats its
 step IDs, and a selector that names one of them is refused with the places
 where it runs. The build refuses a selector with a `/` or a `~`, and one whose
-name holds, in any case, `auth`, `token`, `password`, `passwd`, `secret`,
-`cookie`, `credential`, `api_key`, `private_key`, `header`, `body`,
-`signature` or `session_id`, so `author` and `apiToken` are refused too. In a
-value kept whole, a member with a secret in its name, such as `apiToken`, is
-left out, while `author` and `max_tokens` are kept. Selectors are checked against the
+last name is a [credential's](http.md#fields-that-hold-credentials), such as
+`token` or `client_secret`: `create.json.token.id` is taken, and
+`input.tokens.0` is not, because a list item has the name of its list. Names
+such as `author`, `authenticated`, `headers`, `body` and `max_tokens` are
+taken. In a value kept whole, `[redacted]` stands in place of a credential.
+Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
 `inspect_fields` reads the steps of the run itself. The value of a step
@@ -85,6 +86,10 @@ copied from `capture_fields` to `inspect_fields` can hold names that do not
 show for the run. Writing such a policy is taken, with the warning
 `highlight_in_group`; see
 [Warnings on a policy that is taken](releases.md#warnings-on-a-policy-that-is-taken).
+
+`inspect_fields` also has a stricter rule for names than `capture_fields`. Each
+part is a lowercase name or a list index, so `fetch.webUrl` can be captured but
+not inspected.
 
 Omitting capture does not mean capture everything: such a run is not recorded,
 and you cannot export or [replay](testing.md#replay-recorded-observations) it
@@ -144,6 +149,13 @@ A preview is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow. A preview holds at most 16 KiB of the answer. A list read whose page is larger
 is refused with `REQUEST_INVALID`: run the workflow and inspect the step to
 see it.
+
+A preview waits up to 20 seconds for a search or a call to an outside
+service, and up to 10 seconds for other reads. A read that takes longer is
+refused as `unavailable`, and the message says that it was too slow: preview
+a shorter time range of a search, or run the workflow, where a read has the
+time limit of its step. A search that finds no room to start is refused with
+`CAPACITY_BUSY`: try again with a new idempotency key.
 
 ## Step values
 
@@ -336,6 +348,7 @@ lost:
 | --- | --- | --- |
 | Add a column | Stay. The new column is absent until something writes it. | Go on, and so do waiting runs. You don't write a policy again. |
 | Remove a column | Stay. The values of the column are kept out of sight, and are back when you add the column again. | One that uses the column is `blocked` with `STALE_REFERENCES`, and is ready again when the column is back. Others go on. |
+| Give a column another type | The write is refused | Use a new column name, or a new table |
 
 - **See what a write removes.** The answer of a write or a validation has the
   warning `column_removed` for each column that goes, when you have
@@ -378,7 +391,7 @@ lost:
   workflow that starts it.
 - **A new name** for a column is one removed and one new column: the values
   don't move to the new name.
-- **Added again with another type,** a column blocks the workflows that use it
+- **Removed, then added again with another type** in a later write, a column blocks the workflows that use it
   until you check them and
   [write the policy again](releases.md#when-to-write-the-policy-again). A
   record can still hold an old value that does not fit the new type. A step
@@ -426,7 +439,7 @@ limacharlie --oid "$OID" workflow records merge --table score-entity-flags --key
 
 The next `w.flags` call sees the new value. Runs record the value they
 read, so a replay uses the same one. In the console, the workflow's
-**Flags** tab shows the same record.
+**Settings** tab shows the same record under **Tables it reads**.
 
 For several organizations, keep per-organization flag values out of Git:
 they are run-time state. Put the table definition in Git, and flip values

@@ -11,7 +11,7 @@ LimaCharlie introduces a dynamic, continuous approach to purple teaming. Experie
 
 ## LimaCharlie's solution
 
-- **Rapid deployment and execution:** Leverage LimaCharlie's multi-platform, full-parity Sensors and pre-built Atomic Red Team integrations to launch sophisticated attack simulations instantly across your entire infrastructure. No need for time-consuming manual setups or specialized red team expertise.
+- **Rapid deployment and execution:** Leverage LimaCharlie's multi-platform Sensors and pre-built Atomic Red Team integrations to launch sophisticated attack simulations instantly across your entire infrastructure. No need for time-consuming manual setups or specialized red team expertise.
 - **Unified visibility and control:** Gain a single pane of glass view into both red and blue team activities within LimaCharlie. Monitor attack simulations, analyze responses from your security tools, and identify areas for improvement with ease.
 - **Flexible output destinations:** Seamlessly send purple teaming outputs to any destination you choose – SIEMs, security dashboards, incident response platforms, or even custom tools. Streamline collaboration, facilitate data analysis, and accelerate the validation process.
 - **Continuous feedback loop:** Integrate LimaCharlie into your security workflow for ongoing validation. Conduct automated purple teaming exercises at regular intervals, continuously testing your defenses against the latest threats and adapting your security posture based on feedback.

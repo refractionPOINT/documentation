@@ -50,7 +50,7 @@ Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and 
 === "CLI"
 
     ```bash
-    # Credentials are stored in ~/.limacharlie after login
+    # Credentials are stored in ~/.limacharlie.d/config.yaml after login
     limacharlie auth login
     ```
 
@@ -82,7 +82,11 @@ A User API key cannot create other User API keys. Key creation needs a signed-in
 
 #### Ingestion Keys
 
-The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys, which can be managed through the REST API section of the LC web interface. Access to manage these Ingestion Keys requires the `ingestkey.ctrl` permission.
+The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys. Managing them requires the `ingestkey.ctrl` permission. You can manage them with:
+
+- The REST API section of the LC web interface.
+- The CLI: `limacharlie ingestion-key list`, `limacharlie ingestion-key create --name <name>` and `limacharlie ingestion-key delete --name <name> --confirm`.
+- The REST API: `GET`, `POST` and `DELETE` on `https://api.limacharlie.io/v1/insight/YOUR_OID/ingestion_keys`.
 
 ## SDKs
 
@@ -104,7 +108,7 @@ Below is a list of privileges required for some common tasks.
 
 When "going Live" through the web UI, the following is required by the user:
 
-- `output.*`: for the creation of the real-time output via HTTP to the browser.
+- `live_stream.ctrl`: to open the real-time stream to the browser. `output.set` and `output.del` also work, but they give control over every output.
 - `sensor.task`: to send the commands (both manually for the console and to populate the various tabs) to the Sensor.
 
 ## Flair
@@ -128,8 +132,6 @@ When creating an API key, you can optionally include an `allowed_ip_range`, whic
 In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Workspace, providing a self-contained environment to manage security data, configurations, and assets independently. Each Organization has its own sensors, detection rules, data sources, and outputs, offering complete control over security operations. This structure enables flexible, multi-tenant setups, ideal for managed security providers or enterprises managing multiple departments or clients.
 
 In LimaCharlie, an Organization ID is a unique identifier assigned to each tenant or customer account. It distinguishes different organizations within the platform, enabling LimaCharlie to manage resources, permissions, and data segregation securely. The Organization ID ensures that all telemetry, configurations, and operations are kept isolated and specific to each organization, allowing for multi-tenant support and clear separation between different customer environments.
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 ## Programmatic Management
 

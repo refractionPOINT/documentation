@@ -32,21 +32,16 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, event):
-    ticket = w.intent("describe_ticket", "http.send@1", connection="tickets", target=event["host"],
-                      args={"method": "POST", "path": "/v2/tickets",
-                            "json": {"title": event["title"], "host": event["host"]}},
-                      operation_key=event["detect_id"])
     try:
-        await w.effect("open_ticket", ticket, timeout_s=60)
+        await w.effect("open_ticket", "http.send@1", connection="tickets", target=event["host"],
+                       args={"method": "POST", "path": "/v2/tickets",
+                             "json": {"title": event["title"], "host": event["host"]}},
+                       operation_key=event["detect_id"], timeout_s=300)
     except Failed as failure:
-        case = w.intent("describe_case", "cases.create@1", connection="cases", target=event["host"],
-                        args={"severity": "high", "summary": event["title"]},
-                        operation_key=w.run_id)
-        opened = await w.effect("open_case", case, timeout_s=30)
-        tell = w.intent("describe_message", "notify.person@2", connection="feedback", target="soc-lead",
-                        args={"channel": "soc-lead", "text": failure.detail},
-                        operation_key=w.run_id)
-        await w.effect("tell_soc", tell, timeout_s=30)
+        opened = await w.effect("open_case", "cases.create@2", connection="cases", target=event["host"],
+                                args={"severity": "high", "summary": event["title"]}, timeout_s=30)
+        await w.effect("tell_soc", "notify.person@2", connection="feedback", target="soc-lead",
+                       args={"channel": "soc-lead", "text": failure.detail}, timeout_s=30)
         return {"tracked_in": "case", "case": opened["case_number"], "why": failure.reason}
     return {"tracked_in": "ticket"}
 ```
@@ -57,8 +52,9 @@ async def main(w, event):
   [`Denied` and `NoAnswer`](language.md#continue-after-a-denial-or-no-answer).
   The reviewer and the canvas see it.
 - The run ends `completed`, and the run list shows that it handled a failure.
-- The case and the message use `w.run_id` as their key, so a new run for the
-  same detection opens its own case and sends its own message. For at most
+- The case and the message have no `operation_key`, so each is done once per
+  run, and a new run for the same detection opens its own case and sends its
+  own message. For at most
   one case per detection, also across runs, use the detection ID instead.
   That key is then [shared](actions.md#business-keys-and-receipts) with
   every other workflow of the organization that opens a case through the
@@ -77,7 +73,7 @@ inside the handler only.
 | `failure.status` | The HTTP status that the service answered with, such as 500, also when `failure.reason` is `unknown`. It is 0 only when there was no answer. |
 | `failure.detail` | One sentence of at most 256 bytes, the one the run page shows. Workflows writes it from the reason and the names in the plan, so it holds no text from the destination. Put this one in messages. |
 | `failure.attempts` | The attempts the step made |
-| `failure.get("response", {})` | For `http_refused` only: the status and the kept body. This is the destination's text, under the same rules as an [`http.get@1` result](http.md#what-the-code-can-send). |
+| `failure.get("response", {})` | For `http_refused`: the status and the kept body. This is the destination's text, under the same rules as an [`http.get@1` result](http.md#what-the-code-can-send). For `extension_refused`: `message`, the [extension's own words](extensions.md#when-a-call-is-refused). |
 | `failure.get("merged_into", 0)` | For `case_merged` only: the case it was merged into |
 
 Read `response` and `merged_into` with `.get`. Reading them directly fails
@@ -159,9 +155,10 @@ Any other reason ends the run as it does without a handler.
   `if` it is refused: return from the branch that goes on, and `raise` after
   it. `raise X` is refused.
 - An effect in the handler with the same operation and the same
-  `operation_key` as the step that failed, but another intent, is refused
-  with `reused_key`. One key names one action. Give the second action its own
-  key, or send the same intent again: after a
+  `operation_key` as the step that failed, but another action, is refused
+  with `reused_key`. A left-out key counts as `w.run_id`. One key names one
+  action. Give the second action its own key, or send the same plan of
+  `w.intent` again: after a
   [refusal with a reason](actions.md#business-keys-and-receipts), the key is
   free for the same change. The same goes for an effect in a function that
   the handler runs, when its key is made only of `config`, `trigger`,
@@ -188,7 +185,7 @@ async def ask_reputation(w, alert):
     try:
         found = await w.read("reputation", "reputation",
                              args={"path": "/v1/ip/{ip}", "params": {"ip": alert["ip"]}},
-                             timeout_s=30, retry={"max_attempts": 3, "backoff_s": 5})
+                             timeout_s=120, retry={"max_attempts": 3, "backoff_s": 5})
     except Failed as failure:
         return {"known": False, "missing": failure.reason, "answer": {}}
     return {"known": True, "missing": "", "answer": found}
@@ -196,12 +193,11 @@ async def ask_reputation(w, alert):
 
 @workflow
 async def main(w, alert):
-    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=180)
+    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=600)
     verdict = await w.activity("decide", "decide", {"alert": alert, "reputation": reputation})
-    case = w.intent("describe_case", "cases.create@1", connection="cases", target=alert["host"],
-                    args={"severity": verdict["severity"], "summary": verdict["summary"]},
-                    operation_key=w.run_id)
-    opened = await w.effect("open_case", case, timeout_s=30)
+    opened = await w.effect("open_case", "cases.create@2", connection="cases", target=alert["host"],
+                            args={"severity": verdict["severity"], "summary": verdict["summary"]},
+                            timeout_s=30)
     return {"case": opened["case_number"], "with_reputation": reputation["known"]}
 ```
 
@@ -230,10 +226,8 @@ async def main(w, event):
     try:
         await w.effect("isolate", isolate, approval=ok, timeout_s=60)
     except Failed as failure:
-        page = w.intent("describe_page", "notify.person@2", connection="feedback", target="on-call",
-                        args={"channel": "on-call", "text": failure.detail},
-                        operation_key=w.run_id)
-        await w.effect("page_on_call", page, timeout_s=30)
+        await w.effect("page_on_call", "notify.person@2", connection="feedback", target="on-call",
+                       args={"channel": "on-call", "text": failure.detail}, timeout_s=30)
         raise
     return {"result": "isolated"}
 ```
@@ -300,7 +294,9 @@ A run that handled a failure ends `completed`, not plain green:
 A failure that no handler catches ends the run. Two things report it:
 
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
-  `workflow_run_failed` into the `deployment` stream, with no setting. A
+  `workflow_run_failed` into the `deployment` stream, with no setting. A run
+  that a person denied is [no failure](operations.md#a-run-that-a-person-denied)
+  and emits nothing. A
   child's failure shows in its parent. A run whose action has an outcome that
   nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
   rule on these and the other events is in
@@ -313,15 +309,22 @@ A failure that no handler catches ends the run. Two things report it:
   See [Monitors](governance.md#monitors-and-health-thresholds).
 
 Set both the handler and the alert. The alert reports what no handler can
-catch: a denial, a revoked permission, an unknown outcome, and a failure in
-the handler itself. `limacharlie workflow init` writes
+catch: a revoked permission, an unknown outcome, and a failure in the
+handler itself. A denial by a person is
+[no failure](operations.md#a-run-that-a-person-denied) and sends nothing:
+handle it with `except Denied` where a handler can catch it. A denial below
+a map, group or child, or one made after the policy changed, ends the run
+`blocked` with `denied`, and no handler sees it. Find such runs with
+`workflow run list --state blocked`. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
 the placeholders. The console's activation form does not set an alert: a
 workflow activated there tells nobody when a run fails until its policy has
 `monitor.failures` and `monitor.channel`. In the console, **Settings** >
-**Monitors** shows which workflows have alerts. A message goes out only when
+**Monitors** shows which workflows have alerts. Select a workflow there to turn
+on **Alert on failed runs** and choose a **Notification channel (optional)**:
+without a channel, no message goes out. A message goes out only when
 the channel, the identity and the Feedback grant are all set, and Feedback can
 deliver to the channel. Health has `failure_alert_configured` for it. That flag checks neither the secret that the identity names nor the output
 behind the channel, so keep both in place: without them, no message goes out.
@@ -385,6 +388,6 @@ fails nothing. See [Tests and local runs](testing.md).
 
 ## Older packages
 
-To use `except Failed` in a workflow built before it existed, lock and build
-it again with a current `limacharlie` CLI. Until then, the old package keeps
-running as it is.
+To use `except Failed` in a workflow built before it existed, run
+`limacharlie workflow lock --upgrade` with a current CLI and build it again.
+Until then, the old package keeps running as it is.

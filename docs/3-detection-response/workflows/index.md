@@ -68,6 +68,10 @@ Pick the permissions by job:
 | Write and publish workflows | `org.get`, `workflow.get`, `workflow.set` |
 | Activate, pause and roll back (the policy) | `workflow_policy.get`, `workflow_policy.set`, `secret.get` |
 | Start runs and watch them | `workflow.exec`, `workflow.run.get`, `workflow.cancel` |
+| See what each step got and returned | `workflow.run.get`, `workflow.evidence.get`, and [`inspect_step_values`](data.md#step-values) in the policy |
+| Call an outside service (a connection and its Secret) | `secret.set`, `secret.get` |
+| Start from a D&R rule | `dr.list`, `dr.set`, `workflow.exec` |
+| See refused starts (`limacharlie org errors`) | `audit.get` |
 | Read what workflows wrote to tables | `workflow_policy.get`, `workflow.evidence.get` |
 | Approve runs and releases | `workflow.approve`, `workflow.run.get` |
 | Stop workflows in an emergency | `workflow.revoke` |
@@ -115,7 +119,8 @@ workflow in it.
 | If or switch block | `if` with [`w.branch`](language.md#conditions) |
 | Loop over a list | [`w.map`](language.md#fan-out-and-joins) runs one function for each item |
 | Wait or delay | [`w.sleep`](language.md#step-types), or [`w.poll`](language.md#ask-until-it-is-ready) to read again until something is ready |
-| HTTP request block | [`http.get@1` and `http.send@1`](http.md) |
+| HTTP request block | [`http.get@1`, `http.query@1` and `http.send@1`](http.md) |
+| Extension or integration block | [`extension.read@1` and `extension.request@1`](extensions.md) call an action of any extension the organization is subscribed to |
 | Stored credential | A [connection](http.md#the-credential) that names a Secret. The code never sees the value. |
 | Code or transform block | An [activity](language.md#activities): ordinary Python |
 | Error path of a block | [`except Failed`](failures.md) around the step |
@@ -133,13 +138,14 @@ permissions decide what a caller can do.
 | Publish to other organizations | A user API key or a login with `workflow.set` in every target organization |
 | Write a policy (activate, pause, roll back). An admin right: whoever holds it can turn off `require_review` or name themselves in `approvers`, so give it only to those who may decide that. | `workflow_policy.get`, `workflow_policy.set`, plus `secret.get` for the Secrets it names (such as `identity`), and access to the connections and tables it grants |
 | Read activation status, release history and fleet status | `workflow_policy.get` |
-| Approve, deny or revoke a release (only when the policy sets `require_review`). [Not your own](releases.md#optional-review). | `workflow.approve` |
+| Approve, deny or revoke a release (only when the policy sets `require_review`), also your own change. For a second person, give `workflow.approve` only to people who don't edit workflows; see [Who may approve an update](releases.md#who-may-approve-an-update). | `workflow.approve` |
 | Start a run | `workflow.exec` |
+| Answer a run's question or send it a signal | `workflow.run.get`, `workflow.exec` |
 | Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
 | Read or change table records and flags | `workflow_policy.get`, `workflow.evidence.get`, plus `workflow_policy.set` to change them |
-| Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
+| Decide a run approval, also of a run you started. For a second person, [name `approvers`](operations.md#who-can-decide) who don't start runs. An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
 | Reconcile a write, release a hold or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |
 | Inspect selected fields | `workflow.evidence.get`, `workflow.run.get`, `workflow_policy.get` |
