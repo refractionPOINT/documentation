@@ -634,7 +634,7 @@ On a match, the result for the youngest matching value is attached to the detect
 
 Two `domain age` operators matching in the same rule write the same key, and the later one wins.
 
-Example: detect a process that contacts a domain registered in the last week and report how young it is.
+Example: detect a Windows host that looks up a domain registered in the last week, and report how young the domain is.
 
 ```yaml
 detect:
