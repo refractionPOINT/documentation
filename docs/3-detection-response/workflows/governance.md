@@ -205,7 +205,9 @@ limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --
 `items` has the hosts that stay isolated first, over all organizations, then
 every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
-shows it. `totals` and `orgs` count them. The list is one moment, that of its
+shows it, with `extension` and `action` for an `extension.request@1`. The
+text lines and the CSV column `operation` show those as `ext-name/action`.
+`totals` and `orgs` count them. The list is one moment, that of its
 first page. A page can be short or empty and still go on: read until a page
 has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
 refused: start again without `--cursor`. Counts that stopped early have

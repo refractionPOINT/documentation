@@ -68,7 +68,8 @@ that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
 depth. An approval of a child run has `run_id`: read and decide it with that
 ID. An approval of an `extension.request@1` has `extension` and `action`, what
-it would call. `more_approvals: true` says that the run waits for more than the list
+it would call, and the CLI prints it as `ext-name/action`, also in `run get`
+and `run approval`. `more_approvals: true` says that the run waits for more than the list
 holds. These fields are absent when they are not known. Absent never means
 zero or no.
 
@@ -382,7 +383,9 @@ oldest first. A write that went out again after a lost reply is still one item.
 `target_sensor` the sensor. Without `workflow.approve`, a change has
 `targets_withheld: true` instead. A change of an `extension.request@1` has
 `extension` and `action`, what it called. The author wrote both into the
-workflow, so they are no target and stay there with `targets_withheld`. `ai_asks` names the
+workflow, so they are no target and stay there with `targets_withheld`. The
+table output shows them as `ext-name/action` in the column `operation`; in
+JSON, `operation` stays `extension.request@1`. `ai_asks` names the
 [AI questions](requests.md#ask-an-ai-agent) whose answer the change may depend
 on. `counts` are those of the whole run, the same on every page. Counting
 stops after 10,000 rows of writes, where the promise to undo a write is a row
@@ -645,8 +648,12 @@ retried or recovered.
 
 `run io` returns a step's input and output, when the policy allows it, and
 for a step that ended `http_refused` or `extension_refused` what the service
-or the extension said (`response`); see [Step values](data.md#step-values). With `--step-id`, it reads another step of
-the same job. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
+or the extension said (`response`, and `response_truncated`); see
+[Step values](data.md#step-values). A step never has both `output` and
+`response`. With `--step-id`, it reads another step of the same job: name the
+refused step when the job went on after it, to a handler or to the `raise`
+that ends one. `run get` of a run that failed with `http_refused` or
+`extension_refused` prints that `run io` command under the cause. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
 
 ## Health
 
@@ -1499,11 +1506,22 @@ do the ways to a handler (`except Failed`, a denial, a timeout). An end by
 `raise` reads no return value. The right side of an `and` or `or` is read on
 some paths only.
 
+The table output of `run jobs` lists the fields under "To enter with run
+reconcile", each with one of these texts:
+
+```text
+/json/id (required)
+/json/url (only some paths read it; without it a run that takes such a path fails there)
+/json/note (optional: the flow has a default for it)
+```
+
 `answer_missing` lists, sorted and at most 32, what the answer lacks of what
 some paths read. When the run later takes a path that reads one, that step
 fails as it would with an answer of the service that lacks the field:
 `invalid_input`, and `detail` names it. A run that ends with the settlement
-has no `answer_missing`, because nothing reads the answer.
+has no `answer_missing`, because nothing reads the answer. When the answer
+lacks such a field, `run reconcile` also says so in a line, such as
+`The answer lacks /json/url. Only some paths of the flow read that: a run that takes such a path can fail there (invalid_input).`
 
 The refusal message and `answer_missing` name a place as the flow reads it,
 also inside a member without a schema of its own, such as `json` of
@@ -1705,7 +1723,8 @@ nothing of it is held, although its last action may have gone out. It has
 `workflow held list` shows the held actions. Those that would reconnect an
 isolated host come first: the host stays isolated until you decide. A held
 `extension.request@1` has `extension` and `action`, as in
-[`run changes`](#see-what-a-run-changed).
+[`run changes`](#see-what-a-run-changed), and `held list`, `held send` and
+`held drop` show it as `ext-name/action`.
 
 ```bash
 limacharlie --oid "$OID" workflow held list
