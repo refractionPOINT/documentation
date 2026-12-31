@@ -4,7 +4,7 @@ Output events and detections to a Google Cloud BigQuery Table.
 
 For a practical use case of this output, see this [tutorial on pushing Velociraptor data to BigQuery](../../tutorials/velociraptor-bigquery.md).
 
-- `schema`: describes the column names, data types, and other information; should match the text-formatted schema from bigquery
+- `schema`: (optional) not used for delivery. The table must already exist, with columns that match the fields you send. LimaCharlie reads the schema from the table.
 - `table`: the table name where to send data.
 - `dataset`: the dataset name where to send data.
 - `project`: the project name where to send the data.

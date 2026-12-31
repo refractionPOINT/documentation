@@ -38,7 +38,7 @@ The rules live in the `extension_config` [hive](../../../7-administration/config
 | `tag` | string | One of `tag` or `selector` | Applies the rule to sensors that have this tag. |
 | `selector` | string | One of `tag` or `selector` | A [sensor selector expression](../../../8-reference/sensor-selector-expressions.md) that picks the sensors the rule applies to. |
 
-When a rule has both `tag` and `selector`, a sensor must match both. The extension rejects a configuration where a rule has no `rule_name`, or has neither `tag` nor `selector`. It does not check `ttl`.
+When a rule has both `tag` and `selector`, a sensor must match both. The extension rejects a configuration where a rule has no `rule_name`, has neither `tag` nor `selector`, or has a selector that the platform cannot evaluate. It does not check `ttl`.
 
 Rules are positional. The extension identifies a rule by its place in the list, not by its name, so you can reuse a name across rules that target different sensors.
 
@@ -119,14 +119,14 @@ The extension builds one selector from the rule and asks the platform for the ma
 | `selector: "*"` | `*` (every sensor) |
 | `tag: prod` and `selector: "*"` | `` `prod` in tags `` |
 
-The platform evaluates the selector with the same [expression language](../../../8-reference/sensor-selector-expressions.md) used elsewhere, so every operator on that page works in a rule. A selector that excludes a tag is valid, for example `"vip" not in tags`, or `plat == windows and "vip" not in tags` to cull Windows sensors that do not carry the `vip` tag. A selector the platform cannot parse makes the run fail with an error and deletes nothing for that rule.
+The platform evaluates the selector with the same [expression language](../../../8-reference/sensor-selector-expressions.md) used elsewhere, so every operator on that page works in a rule. A selector that excludes a tag is valid, for example `"vip" not in tags`, or `plat == windows and "vip" not in tags` to cull Windows sensors that do not carry the `vip` tag. A selector the platform cannot evaluate, such as one with an unknown field, is refused when you save the configuration. If one is saved anyway, because the platform could not be asked at that moment, the rule's run fails with an error and deletes nothing for that rule.
 
 The inactivity test is separate from the selector. The extension compares each sensor's last-seen time with `ttl` itself, after the platform returns the matching sensors, so express the inactivity limit with `ttl` and not in the selector.
 
 ## How it runs
 
 - **Schedule.** The `sensor-cull-recurring` rule responds to the `24h_per_org` [scheduling event](../../../8-reference/schedule-events.md) and sends the extension a `run` request with no parameters, which runs every rule. LimaCharlie only generates `24h_per_org` for organizations that had at least one sensor online in the last 7 days.
-- **Inactivity test.** For each sensor the rule selects, the extension compares the sensor's last-seen time (the `alive` value, in UTC) with the current time. The sensor is deleted when it was last seen more than `ttl` days ago. A sensor with no last-seen time is skipped.
+- **Inactivity test.** For each sensor the rule selects, the extension compares the sensor's last-seen time (the `alive` value, in UTC) with the current time. The sensor is deleted when it was last seen more than `ttl` days ago. A sensor that enrolled but never connected is judged by its enrollment time instead. A sensor with neither time is kept.
 - **Deletion.** The extension deletes each sensor through the LimaCharlie API, using the API key it received when you subscribed, not your credentials. A sensor that matches several rules is deleted once per run.
 - **Large organizations.** The extension reads matching sensors 500 at a time and continues automatically until it has seen them all. Per-sensor failures are logged and reported as an error for the run, and the extension carries on with the other sensors.
 - **No report.** The extension does not emit an event or keep a list of the sensors it deleted.
@@ -223,7 +223,8 @@ The call returns once the first batch is processed. On a large organization the 
 
 | To | You need |
 | --- | --- |
-| Subscribe or unsubscribe | `ext.sub` |
+| Subscribe | `billing.ctrl` and `user.ctrl` |
+| Unsubscribe | `billing.ctrl` |
 | View rules | `ext.conf.get` |
 | Add, edit or delete rules | `ext.conf.set` |
 | Run rules on demand | `ext.request` |

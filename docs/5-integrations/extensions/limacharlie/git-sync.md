@@ -76,7 +76,10 @@ records, so Git Sync deploys them like any other hive. Turn on the hives you
 keep in Git: `workflow` (drafts naming a package and its profiles),
 `workflow_policy` (grants and live controls), `workflow_table`,
 `workflow_connection` and `workflow_library`. All default to off, in both
-`sync_hives` and `export_hives`.
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
 
 **Writing an enabled `workflow_policy` activates the workflow.** No other
 call is needed. Publish the package to each organization before the pull
@@ -111,8 +114,16 @@ because the workflow may come later. Such a rule starts nothing. When the
 `workflow` hive is synced, Git Sync checks each rule it synced that starts a
 workflow in the same organization. It warns when that workflow does not
 exist, has no policy, or has a policy whose `dr_rules` does not list the
-rule. The warnings, at most 20, are in the reply to the sync and in its
-`apply` event, as `warnings`. They do not fail the sync.
+rule. It also warns when an emergency stop keeps a workflow it synced from
+running, and gives the stop ID to lift. The warnings, at most 20, are in the
+reply to the sync and in its `apply` event, as `warnings`. They do not fail
+the sync.
+
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
 
 ## Repository structure
 
@@ -324,14 +335,14 @@ A pull or push you run by hand returns its outcome to you: a toast in the web ap
 
 | Event | Sent when | Fields |
 | --- | --- | --- |
-| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged` |
-| `export` | A push succeeded. | `status`, `oid`, `options` |
+| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged`; when there are any, also `warnings` and `ignored_legacy_sections` (older sections that the pull ignored, such as `exfil`) |
+| `export` | A push succeeded. | `status`, `oid`, `options`; when there are any, also `unserved_hives` (selected hives that the organization's region does not have, so they were not exported) |
 | `apply_failed` | A pull failed, or applied only part of the repository. | `status`, `oid`, `stage`, `error`, `branch`, `options`; when partial, also `changed`, `unchanged`, `refused`, `skipped`, `refused_count`, `skipped_count` |
 | `export_failed` | A push failed. | `status`, `oid`, `stage`, `error`, `branch`, `options` |
 
 `status` is `ok` on `apply` and `export`, `failed` on a failure, and `partial` on an `apply_failed` whose pull applied every record it could but not all of them (see [Records the platform refuses](#records-the-platform-refuses)).
 
-An `apply` event has two lists. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
+An `apply` event has two lists of records. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
 
 A failure event carries the same error text a caller would get, plus where the run failed. It never contains the SSH key. `error` is the message, and `stage` is one of:
 
@@ -352,6 +363,7 @@ For example, a pull whose `index.yaml` includes a file that does not exist recor
 ```json
 {
   "event": "apply_failed",
+  "status": "failed",
   "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
   "stage": "sync",
   "error": "failed to apply configuration: file not found: hives/missing.yaml",
@@ -542,8 +554,8 @@ Each error below is also the `error` of the failure event, see [Seeing the resul
 | `ssh key is required` | The configuration is enabled but has no `ssh_key`. |
 | `organization not found in the repository: no orgs/<OID>/index.yaml on branch <branch>` | No `orgs/<OID>/index.yaml` on the configured branch. |
 | `failed to apply configuration: file not found: <path>` | An `include:` path does not exist, or it is a wildcard. |
-| `failed to apply configuration: yaml: ...` | A YAML syntax error in an included file. |
-| `invalid version found` | An included file has no `version: 3`. |
+| `failed to apply configuration: invalid configuration in <path> at line <n>` | A YAML syntax error in that file, or a value of the wrong type. The line is not always given. |
+| `failed to apply configuration: unsupported version in <path>: 0` | That file has no `version: 3`. |
 | `failed using secret ssh_key ... RECORD_NOT_FOUND` | The secret named in `ssh_key` does not exist in the organization. |
 | `ssh: no key found` | `ssh_key` holds a literal value that is not a private key. |
 | `failed to clone repo: repository not found` | Wrong URL, or the deploy key is not on that repository. |

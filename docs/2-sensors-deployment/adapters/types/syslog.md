@@ -17,7 +17,7 @@ Given its ubiquity, Syslog can be ingested via a myriad of methods in both text/
 All Adapters share the [common client configuration options](../usage.md). A syslog Adapter has a few unique configuration options not found with other Adapter types. These include:
 
 - `port`: port to listen for syslog from.
-- `iface`: the interface name to listen for new connections/packets from, defaults to all.
+- `iface`: the local IP address to listen on, for example `127.0.0.1`. Defaults to all addresses. An interface name such as `eth0` does not work.
 - `is_udp`: if `true`, listen over UDP instead of TCP. Cannot be combined with SSL/TLS.
 - `ssl_cert`: path to a file with the SSL cert to use to receive logs over TCP.
 - `ssl_key`: path to a file with the SSL key to use to receive logs over TCP.
@@ -104,11 +104,8 @@ The following example walks through configuring a Docker container as a syslog A
 docker run --rm -it -p 1514:1514 refractionpoint/lc-adapter:latest syslog port=1514 \
   client_options.identity.installation_key=e9a3bcdf-efa2-47ae-b6df-579a02f3a54d \
   client_options.identity.oid=8cbe27f4-bfa1-4afb-ba19-138cd51389cd \
-  client_options.platform=text "client_options.mapping.parsing_grok=%{DATESTAMP:date} %{HOSTNAME:host} %{WORD:exe}\[%{INT:pid}\]: %{GREEDYDATA:msg}" \
-  client_options.sensor_seed_key=testclient1 \
-  client_options.mapping.rename_only=true \
-  "client_options.mapping.mapping[0].src_field=host" \
-  "client_options.mapping.mapping[0].dst_field=syslog_hostname"
+  client_options.platform=text "client_options.mapping.parsing_grok.message=%{SYSLOGTIMESTAMP:date} %{HOSTNAME:host} %{WORD:exe}\[%{INT:pid}\]: %{GREEDYDATA:msg}" \
+  client_options.sensor_seed_key=testclient1
 ```
 
 Here's a breakdown of the above example:
@@ -122,11 +119,8 @@ Here's a breakdown of the above example:
 - `client_options.identity.installation_key=....`: the Installation Key from LimaCharlie.
 - `client_options.identity.`OID`=....`: the Organization ID from LimaCharlie the installation key above belongs to.
 - `client_options.platform=text`: this indicates the type of data that will be received from this adapter. In this case it's syslog, so `text` lines.
-- `client_options.mapping.parsing_grok=....`: this is the grok expression describing how to interpret the text lines and how to convert them to JSON.
+- `client_options.mapping.parsing_grok.message=....`: this is the grok expression describing how to interpret the text lines and how to convert them to JSON.
 - `client_options.sensor_seed_key=....`: this is the value that identifies this instance of the Adapter. Record it to re-use the Sensor generated for this Adapter later if you have to re-install the Adapter.
-- `client_options.mapping.rename_only=true`: only rename the field in mapping below, so keep the other original fields.
-- `client_options.mapping.mapping[0].src_field=....`: the source field of the first mapping record.
-- `client_options.mapping.mapping[0].dst_field=....`: the destination field of the first mapping record.
 
 To test it, assuming we're on the same Debian box as the container, pipe the syslog to the container:
 
@@ -176,7 +170,7 @@ syslog:
 
 #### Step 3: Configure syslog output to send messages to a local listener
 
-This step will depend on the type of syslog daemon you are using (syslog, rsyslog, syslog-ng, etc.) Within the daemon configuration file, configure the desired facility(-ies) to direct to the local listener. In the following example, we configured `auth` and `authpriv` events to write to both `/var/log/audit.log` and `127.0.0.1:1514`.
+This step will depend on the type of syslog daemon you are using (syslog, rsyslog, syslog-ng, etc.) Within the daemon configuration file, configure the desired facility(-ies) to direct to the local listener. In the following example, we configured `auth` and `authpriv` events to write to both `/var/log/auth.log` and `127.0.0.1:1514`.
 
 ```text
 auth,authpriv.*   /var/log/auth.log
@@ -203,4 +197,4 @@ DBG <date>: usp-client connected
 DBG <date>: listening for connections on :1514
 ```
 
-Double-check the LimaCharlie Sensors list, and you should see the text adapter with the respective hostname sending `Syslog` events.
+Double-check the LimaCharlie Sensors list, and you should see the text adapter with the respective hostname. The type of each event is the syslog tag, for example `sshd`, because the configuration sets `event_type_path` to `tag`.

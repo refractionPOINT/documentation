@@ -26,7 +26,7 @@ hold it.
 | `package_sha256` | The package to run. It must match the `workflow` draft, or a [retained release](releases.md#roll-back). |
 | `profile` | The draft's profile to use |
 | `profile_sha256` | The digest of that profile; see [Compute the digests offline](releases.md#compute-the-digests-offline) |
-| `require_review` | `true` holds each new release until a second identity with `workflow.approve` approves it. Default `false`. |
+| `require_review` | `true` holds each new release until a user or API key with `workflow.approve` approves it, also the one who made the change. Default `false`. |
 
 ### Grants
 
@@ -36,13 +36,13 @@ hold it.
 | `dr_rules` | D&R rules that may start the workflow, as `namespace.rule`, such as `general.my-rule`. A bare name means the `general` namespace. |
 | `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
 | `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
-| `operations` | Operation versions the workflow may call, such as `cases.create@1`. A name that the [catalog](connectors.md) does not have is refused with the field `operations[<i>]`, and the error lists the versions there are. A policy that starts nothing, because it is paused or has no triggers, is taken with such a name, so you can always close a workflow. |
+| `operations` | Operation versions the workflow may call, such as `cases.create@2`. A name that the [catalog](connectors.md) does not have is refused with the field `operations[<i>]`, and the error lists the versions there are. A policy that starts nothing, because it is paused or has no triggers, is taken with such a name, so you can always close a workflow. |
 | `shared_connections` | `{alias: record}`: the `workflow_connection` records the operations may use; see [Connections](actions.md#connections) |
 | `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. A workflow cannot use a Secret with an access tag (`acl:` or `segment:`). |
-| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
+| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case`, written out one by one. A workflow that [calls an extension](extensions.md#grant-the-calls) needs each action it calls here. |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
 | `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
 | `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |
@@ -85,9 +85,9 @@ These bounds apply when you write the record:
 | `queue.max_total` | 1 to 1,000,000 | 100,000 |
 | `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
 | `keep_releases` | 1 to 100 | 10 |
-| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
+| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). A start less than a minute late always counts as on time, so 1 to 59 act like 60. `0` means that a start doesn't wait: one that a limit, such as an [hourly limit](triggers.md#alerts-above-an-hourly-limit), holds is refused at once. | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
-| `approvers` | up to 32 email addresses or `key:<id>`: who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
+| `approvers` | up to 32 email addresses or `key:<key_id>`, with the `key_id` that `limacharlie auth whoami` prints for that API key (not its `key_hash`): who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
 "None" means the policy sets no bound of its own. The regional ceilings and
@@ -101,12 +101,15 @@ Pausing or lowering a limit needs only `workflow_policy.set`.
 ## Review
 
 Review is optional. With `require_review`, a frozen release is
-`awaiting_review` until a user or API key with `workflow.approve`, other
-than the author of the policy, approves it. A user and their API keys count
-as one person, an organization API key is its own person, and a release
-whose author is unknown cannot be approved. A denial or revocation sticks to
-the release, and writing the same policy again cannot clear it. See
-[Optional review](releases.md#optional-review).
+`awaiting_review` until a user or API key with `workflow.approve` approves
+it, also the person who made the change. The history shows who made it and
+who approved it. If two people have to look at each change, give
+`workflow.approve` only to people who don't edit workflows. A denial or revocation sticks to
+the release, and writing the same policy again cannot clear it. While an update
+waits, the workflow goes on with the version before it, without what the update
+takes away. See [Optional review](releases.md#optional-review),
+[Who may approve an update](releases.md#who-may-approve-an-update) and
+[While an update waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 Review the release, not a source label: the package and profile, the
 resolved Secret and connection references, the operations and hosts, the
@@ -223,7 +226,7 @@ stop would leave behind now.
 
 | `result` | Meaning |
 | --- | --- |
-| `stopped` | The stop holds now |
+| `stopped` | The stop holds now. `runs` says how many runs were open when it came. The count never holds up the stop, so `runs` is missing when the count took longer than the stop, or failed. |
 | `already_stopped` | A stop of the same target holds already, this one or an earlier one. `stop` says which, and only its ID lifts it. |
 | `lifted` | After `fleet stop`: this stop was lifted before, so nothing was stopped. Use a new stop ID. |
 | `not_stopped` | After `fleet lift`: there was no such stop |
@@ -266,6 +269,15 @@ stopped workflow.
 | Kept in Git | Yes, it is a policy field | No | No |
 
 None of them takes back what the runs already did.
+
+A pause holds back new starts only. The runs under way still send their
+messages: approvals and questions, with their reminders and escalations,
+failed and slow runs, actions that somebody has to settle, and the
+[alerts](#monitors-and-health-thresholds) of `backlog_runs` and `lag_seconds`.
+
+Each of them also holds the workflows that start this one as a
+[child](language.md#subflow), at any depth: a parent does not start work that
+it could not finish.
 
 ## Revocation
 
@@ -311,12 +323,14 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 | `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
-| `generation` | What the next `revoke` or `clear` of this scope needs. `0` if it was never revoked. |
+| `generation` | What the next `clear` of this scope needs. `0` if it was never revoked. |
 
 ### Revoke and clear
 
-Send the `generation` of the preview. If someone changed the scope in the
-meantime, the request is refused: preview again.
+Send the `generation` of the preview. A revocation takes effect with an old one
+too, so it works at the first try. To clear a revocation, you need the current
+one: if someone changed the scope in the meantime, the request is refused, so
+read it again.
 
 ```bash
 limacharlie --oid "$OID" workflow policy revoke \
@@ -405,18 +419,27 @@ available yet.
 per-run limits and from monthly budgets. A start over a limit is refused
 with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
 [health event](operations.md#health-events) names the limit;
-a keyed event at `max_active` waits as a pending key instead.
+a keyed event at `max_active` waits as a pending key instead. An alert from
+a D&R rule above `max_starts_per_hour`, `max_events_per_hour` or
+`max_events_per_source_hour` is not refused: it waits for room, up to
+`max_start_delay_seconds`. See
+[Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no
 `max_starts_per_hour`. A workflow that sets one goes by its own number
 alone, so setting it is how to give a workflow more room. The hour is a UTC
-clock hour. Once the shared number is reached, starts by rules, webhooks,
-people and API keys are refused with `LIMIT_REACHED` on
-`max_starts_per_hour`. Schedules and child runs are not refused, and
-accepted keyed events wait for the next hour. The notice is
-`workflow_limit_reached` with `reason: organization`, once for each hour,
-for up to three of the workflows that started the most.
+clock hour. Once the shared number is reached, starts by webhooks, people
+and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
+start by a D&R rule waits for the next hour instead, and can begin some
+minutes into it. When that is later than
+[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once)
+allows, the start is refused with `START_TOO_OLD`, and the rule's
+organization gets a `workflow_trigger_refused` event. Schedules and child
+runs are not refused, and accepted keyed events wait for the next hour. The
+notice is `workflow_limit_reached` with `reason: organization`, once for each
+hour, for up to three of the workflows that started the most. It also goes to
+their `monitor.channel`, with the reason `start_limit`.
 
 A [child run](language.md#subflow) is admitted like any other run. It counts
 toward the child workflow's own `max_active` and `max_starts_per_hour`, and
@@ -442,6 +465,26 @@ usage. A configured zero limit at a nonzero revision blocks new starts.
 Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
+
+### When a run budget is reached
+
+Once a monthly run limit is reached, every start is refused until the UTC
+month ends or somebody sets the limit above the runs of the month. A schedule
+skips its slots and does not make up for them, and the step that starts a
+child run ends `blocked`. Keyed events that already wait stay queued until
+`queue.ttl_seconds` is over.
+
+- The first refused start sends a `workflow_limit_reached`
+  [health event](operations.md#health-events) with `limit: run_budget`, the
+  runs of the month in `value` and the limit in `threshold`. It comes once
+  for the month and the limit, whatever asked for the start. For the
+  organization's limit, it comes once for all workflows, with
+  `reason: organization`, and names the workflow that was refused first.
+- [Health](operations.md#numbers) has the alert `run_budget` and
+  `state: alerting` for as long as the limit is reached. The organization's
+  limit is an alert of each of its workflows.
+- `workflow_limit_cleared` comes when the month ends, or as soon as somebody
+  sets the limit above the runs of the month.
 
 ### Usage by day, month and source organization {#usage-by-source-organization}
 
@@ -498,7 +541,7 @@ extension, which runs in the United States: see
 
 | Field | Alert when |
 | --- | --- |
-| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. Also when a person has to settle an action whose outcome nobody knows; see below. |
+| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing, and neither does a run that a person [denied](operations.md#a-run-that-a-person-denied). Also when a person has to settle an action whose outcome nobody knows; see below. |
 | `approvals` | A run starts to wait for an approval. Live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
 | `questions` | A run starts to wait for one of these signals, up to 16 names |
 | `approval_channel` | Send the messages about approvals and questions to this channel instead of `channel` |
@@ -526,8 +569,8 @@ message:
   one message. An action settled meanwhile is not in it.
 - It names neither the target nor the subject.
 - It also goes out when the workflow is stopped or another release is live.
-  For a policy that is paused, disabled, expired or deleted, no message goes
-  out, but the alert is still there.
+  For a policy that is turned off, expired or deleted, no message goes out,
+  but the alert is still there. A pause doesn't stop it.
 
 The alert has `reason: unclear` and `state: needs_resolution`, and becomes
 `settled` with the last of its actions. `workflow_monitor_alert` has the same
@@ -602,12 +645,12 @@ holds their key are not lag, and neither are runs that wait for an approval,
 a signal or a timer. Watch those events with `queue_depth` and those runs
 with `backlog_runs`.
 
-A paused policy has no thresholds, so a pause clears the open alerts of all
-three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
-`workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`,
-like any clear of a threshold. Such a cleared alert does
-not mean that the work is done: runs can still be open, and events can still
-wait.
+A pause holds back new starts, not the alerts about the runs under way:
+`backlog_runs` and `lag_seconds` still alert during a pause. Held back is only
+what the pause itself causes: `silence_seconds`, since nothing starts, and
+`queue_depth`, since events wait until the pause ends. A pause clears an open
+`queue_depth` alert (`workflow_limit_cleared` with `limit: queue_full`), although
+events still wait. A policy that is turned off sends no message.
 
 ## Shared connections
 
@@ -617,7 +660,19 @@ at any time: the next read or write uses it.
 [Whoever can change that Secret](actions.md#who-the-workflow-acts-as) decides
 which account the workflows act as. After you change the connection's
 `host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
-[write the policy again](releases.md#when-to-write-the-policy-again).
+the next start makes a
+[new release](releases.md#when-to-write-the-policy-again), which waits for its
+approval when the policy requires review.
+
+To save a connection, you must be able to read every Secret that it names,
+however you write it: in the console, with the CLI, through the API or as
+code. That is `secret.get` (or `secret.get.<name>`) and membership in the
+Secret's resource ACL scope, if it has one. That holds for a new connection
+and for any change to one. Without it, the save is refused, and the message
+names the field and the Secret. Saving it
+again unchanged, or only removing its `test_secret`, needs no such access.
+Writing the same policy again needs no access to the connection's Secrets
+either.
 
 ## Team library
 

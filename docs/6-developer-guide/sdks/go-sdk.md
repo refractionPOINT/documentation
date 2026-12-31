@@ -37,11 +37,9 @@ go get github.com/refractionPOINT/go-limacharlie/limacharlie
 
 ### Firehose CLI Tool
 
-```bash
-go get github.com/refractionPOINT/go-limacharlie/firehose
-```
+Build it from source. See [Firehose CLI Tool](#firehose-cli-tool_1) at the end of this page.
 
-**Minimum Go Version**: 1.18 or higher
+**Minimum Go Version**: 1.27.1
 
 ## Authentication
 
@@ -54,7 +52,7 @@ The SDK automatically loads credentials from environment variables:
 ```bash
 export LC_OID="your-organization-id"
 export LC_API_KEY="your-api-key"
-export LC_ENVIRONMENT="production"  # Optional: environment name from config file
+export LC_CURRENT_ENV="production"  # Optional: environment name from config file
 ```
 
 ```go
@@ -99,7 +97,12 @@ client, err := limacharlie.NewClient(limacharlie.ClientOptions{
 Create a YAML configuration file at `~/.limacharlie` or specify with `LC_CREDS_FILE`:
 
 ```yaml
-environments:
+# Default credentials
+oid: "your-default-oid"
+api_key: "your-default-api-key"
+
+# Named environments
+env:
   production:
     oid: "your-production-oid"
     api_key: "your-production-api-key"
@@ -113,8 +116,8 @@ environments:
 Load configuration:
 
 ```go
-// Set environment to use (defaults to first in file)
-os.Setenv("LC_ENVIRONMENT", "production")
+// Set environment to use (defaults to the top-level credentials)
+os.Setenv("LC_CURRENT_ENV", "production")
 
 client, err := limacharlie.NewClient(limacharlie.ClientOptions{}, nil)
 ```
@@ -224,7 +227,7 @@ for sid, sensor := range sensors {
 
 ```go
 // List sensors matching a selector
-sensors, err := org.ListSensorsFromSelector("platform: windows AND tag: production")
+sensors, err := org.ListSensorsFromSelector(`plat == windows and "production" in tags`)
 if err != nil {
     log.Fatal(err)
 }
@@ -235,7 +238,7 @@ if err != nil {
 ```go
 // List with limit and selector
 sensors, err := org.ListSensors(limacharlie.ListSensorsOptions{
-    Selector: "platform: linux",
+    Selector: "plat == linux",
     Limit:    100,
 })
 ```
@@ -249,7 +252,8 @@ allSensors := make(map[string]*limacharlie.Sensor)
 
 for {
     sensors, nextToken, err := org.ListSensorsFromSelectorIteratively(
-        "tag: critical",
+        context.Background(),
+        `"critical" in tags`,
         continuationToken,
     )
     if err != nil {
@@ -388,14 +392,14 @@ sensorMap, err := org.GetSensorsWithTag("production")
 
 ```go
 // Basic task
-err := sensor.Task(`{"action": "os_processes"}`)
+err := sensor.Task("os_processes")
 if err != nil {
     log.Fatal(err)
 }
 
 // Task with investigation ID
 err = sensor.Task(
-    `{"action": "file_get", "path": "C:\\Windows\\System32\\calc.exe"}`,
+    `file_get "C:\\Windows\\System32\\calc.exe"`,
     limacharlie.TaskingOptions{
         InvestigationID: "investigation-123",
     },
@@ -407,7 +411,7 @@ err = sensor.Task(
 ```go
 // Prevent duplicate task execution
 err := sensor.Task(
-    `{"action": "os_version"}`,
+    "os_version",
     limacharlie.TaskingOptions{
         InvestigationID: "inv-001",
         IdempotentKey:   "unique-task-key-12345",
@@ -423,7 +427,7 @@ org = org.WithInvestigationID("my-investigation-id")
 
 // Send task and wait for response
 response, err := sensor.SimpleRequest(
-    `{"action": "os_version"}`,
+    "os_version",
     limacharlie.SimpleRequestOptions{
         Timeout:         30 * time.Second,
         UntilCompletion: false, // Return after first response
@@ -444,8 +448,8 @@ if respMap, ok := response.(map[string]interface{}); ok {
 ```go
 // Send multiple tasks
 tasks := []string{
-    `{"action": "os_version"}`,
-    `{"action": "os_processes"}`,
+    "os_version",
+    "os_processes",
 }
 
 responses, err := sensor.SimpleRequest(
@@ -468,7 +472,7 @@ if respList, ok := responses.([]interface{}); ok {
 
 ```go
 // For more control, use Request() to get FutureResults
-future, err := sensor.Request(`{"action": "os_processes"}`)
+future, err := sensor.Request("os_processes")
 if err != nil {
     log.Fatal(err)
 }
@@ -547,14 +551,13 @@ response := []map[string]interface{}{
     },
 }
 
-enabled := true
 err := org.DRRuleAdd(
     "suspicious-temp-execution",
     detection,
     response,
     limacharlie.NewDRRuleOptions{
         IsEnabled: true,
-        Namespace: "custom",
+        Namespace: "general",
         IsReplace: true, // Replace if exists
         TTL:       86400, // 24 hours in seconds
     },
@@ -574,11 +577,6 @@ detection := map[string]interface{}{
             "path": "event/FILE_PATH",
             "re":   ".*\\.(locked|encrypted|enc|cry)$",
         },
-        {
-            "op":    "greater than",
-            "path":  "event/SIZE",
-            "value": 100,
-        },
     },
 }
 
@@ -589,28 +587,21 @@ response := []map[string]interface{}{
         "priority": 10,
     },
     {
-        "action": "task",
-        "command": map[string]interface{}{
-            "action": "os_kill_process",
-            "pid":    "<<event/PROCESS_ID>>",
-        },
+        "action":  "task",
+        "command": "os_kill_process --pid {{ .event.PROCESS_ID }}",
     },
     {
-        "action": "task",
-        "command": map[string]interface{}{
-            "action": "isolate_network",
-        },
+        "action": "isolate network",
     },
 }
 
-enabled := true
 err := org.DRRuleAdd(
     "ransomware-file-encryption",
     detection,
     response,
     limacharlie.NewDRRuleOptions{
         IsEnabled: true,
-        Namespace: "threats",
+        Namespace: "general",
         IsReplace: true,
     },
 )
@@ -632,7 +623,7 @@ for name, rule := range rules {
 }
 
 // Get rules in specific namespace
-rules, err = org.DRRules(limacharlie.WithNamespace("custom"))
+rules, err = org.DRRules(limacharlie.WithNamespace("managed"))
 if err != nil {
     log.Fatal(err)
 }
@@ -648,7 +639,7 @@ if err != nil {
 }
 
 // Delete rule from specific namespace
-err = org.DRRuleDelete("rule-name", limacharlie.WithNamespace("custom"))
+err = org.DRRuleDelete("rule-name", limacharlie.WithNamespace("managed"))
 ```
 
 ### Artifacts
@@ -767,44 +758,7 @@ data, _ := io.ReadAll(reader)
 
 #### Artifact Collection Rules
 
-Define rules for automatic artifact collection:
-
-```go
-// Add artifact collection rule
-rule := limacharlie.ArtifactRule{
-    Patterns: []string{
-        "C:\\Windows\\Temp\\*.exe",
-        "C:\\Users\\*\\AppData\\Local\\Temp\\*.dll",
-    },
-    Filters: limacharlie.ArtifactRuleFilter{
-        Tags:      []string{"production"},
-        Platforms: []string{"windows"},
-    },
-    DaysRetentions: 30,
-    IsDeleteAfter:  false,
-    IsIgnoreCert:   false,
-}
-
-err := org.ArtifactRuleAdd("collect-temp-executables", rule)
-if err != nil {
-    log.Fatal(err)
-}
-
-// List artifact rules
-rules, err := org.ArtifactsRules()
-if err != nil {
-    log.Fatal(err)
-}
-
-for name, rule := range rules {
-    fmt.Printf("Rule: %s\n", name)
-    fmt.Printf("  Patterns: %v\n", rule.Patterns)
-    fmt.Printf("  Retention: %d days\n", rule.DaysRetentions)
-}
-
-// Delete artifact rule
-err = org.ArtifactRuleDelete("collect-temp-executables")
-```
+The SDK has no dedicated functions for artifact collection rules. The rules are part of the [Artifact extension](../../5-integrations/extensions/limacharlie/artifact.md) configuration, in the `ext-artifact` record of the `extension_config` Hive. Read and update that record with the [Hive functions](#hive-configuration-management) below.
 
 ### Events and Data Streaming
 
@@ -835,8 +789,8 @@ defer spout.Shutdown()
 
 // Process events
 for {
-    event, ok := <-spout.GetDataChannel()
-    if !ok {
+    event, err := spout.Get()
+    if err != nil {
         break // Spout closed
     }
 
@@ -883,7 +837,7 @@ spout, err := limacharlie.NewSpout(
 spout, err := limacharlie.NewSpout(
     org,
     "event",
-    limacharlie.WithoutReconnect(),
+    limacharlie.WithReconnect(false),
 )
 ```
 
@@ -899,10 +853,10 @@ org = org.WithInvestigationID("investigation-123")
 sensor := org.GetSensor("sensor-id")
 
 // SimpleRequest uses the shared Spout internally
-response, err := sensor.SimpleRequest(`{"action": "os_version"}`)
+response, err := sensor.SimpleRequest("os_version")
 
 // Or use Request() for manual handling
-future, err := sensor.Request(`{"action": "os_processes"}`)
+future, err := sensor.Request("os_processes")
 if err != nil {
     log.Fatal(err)
 }
@@ -923,7 +877,7 @@ if err := org.MakeInteractive(); err != nil {
 
 // Now you can use SimpleRequest/Request on sensors
 sensor := org.GetSensor("sensor-id")
-response, err := sensor.SimpleRequest(`{"action": "os_version"}`)
+response, err := sensor.SimpleRequest("os_version")
 ```
 
 #### Monitoring Dropped Events
@@ -977,7 +931,7 @@ if err != nil {
 
 fmt.Printf("Artifacts URL: %s\n", urls["artifacts"])
 fmt.Printf("Replay URL: %s\n", urls["replay"])
-fmt.Printf("Ingestion URL: %s\n", urls["ingestion"])
+fmt.Printf("Logs ingestion URL: %s\n", urls["logs"])
 
 // Get full site connectivity info (URLs + certificates)
 info, err := org.GetSiteConnectivityInfo()
@@ -985,7 +939,7 @@ if err != nil {
     log.Fatal(err)
 }
 
-for service, url := range info.URLs {
+for service, url := range info.URLs.ToMap() {
     fmt.Printf("%s: %s\n", service, url)
 }
 
@@ -1099,23 +1053,11 @@ if err != nil {
 fmt.Printf("Authorized as %s with %d permissions\n", identity, len(perms))
 ```
 
-#### Service and Extension Requests
+#### Extension Requests
 
 ```go
-// Generic service request
-var response map[string]interface{}
-err := org.ServiceRequest(
-    &response,
-    "logging", // service name
-    limacharlie.Dict{
-        "action": "list_rules",
-    },
-    false, // is_async
-)
-
-// Extension request
 var extResponse map[string]interface{}
-err = org.ExtensionRequest(
+err := org.ExtensionRequest(
     &extResponse,
     "extension-name",
     "action-name",
@@ -1312,6 +1254,9 @@ if reqs, ok := authReqs.Requirements["methods"].([]interface{}); ok {
 LCQL (LimaCharlie Query Language) queries historical events, detections and audit logs. `Query` and `QueryAll` take the full LCQL string, starting with its time range, and run it through the [Search API](../../4-data-queries/index.md). The SDK reads the time range from the query (`-1h`, `-1h30m`, a date, or `<start> to <end>`), so the query must start with one.
 
 Each row in `Results` holds the event under `data` and its identity under `mtd`. `Stats` holds the Search API's statistics for the page. `Partial` is set only when the results are known to be incomplete, for example when part of the data could not be read; check it before treating a missing match as "no such event".
+
+!!! note "SDK version"
+    This section describes the `master` branch of `go-limacharlie`. In the latest tagged release, v0.2.2, `Query` does not use the Search API, and `Partial` and `QueryIterator.Close` do not exist. Use `go get github.com/refractionPOINT/go-limacharlie/limacharlie@master` to get them.
 
 #### Basic Query
 
@@ -1516,7 +1461,7 @@ Names and metadata only:
 `limacharlie.IsHiveListingTooLarge(err)` reports whether an error is a refused whole-hive listing. An invalid cursor is an HTTP 400 error (`INVALID_CURSOR`). See [Large and Incomplete Results](../../8-reference/faq/large-and-incomplete-results.md) for what each error means and what to do.
 
 !!! note "SDK version"
-    `ListMtd`, `ListPage`, `ListPages`, `ListAllPages` and the 413 fallback are on the `master` branch of `go-limacharlie` and are not in a tagged release yet. Use `go get github.com/refractionPOINT/go-limacharlie/limacharlie@master` to get them.
+    `ListMtd`, `ListPage`, `ListPages`, `ListAllPages` and the 413 fallback need `go-limacharlie` v0.1.0 or later.
 
 #### Get Specific Hive Record
 
@@ -1537,7 +1482,7 @@ fmt.Printf("Data: %v\n", record.Data)
 
 ```go
 enabled := true
-err := hive.Add(limacharlie.HiveArgs{
+_, err := hive.Add(limacharlie.HiveArgs{
     HiveName:     "dr-general",
     PartitionKey: org.GetOID(),
     Key:          "my-rule",
@@ -1563,7 +1508,7 @@ err := hive.Add(limacharlie.HiveArgs{
 #### Delete Hive Record
 
 ```go
-err := hive.Remove(limacharlie.HiveArgs{
+_, err := hive.Remove(limacharlie.HiveArgs{
     HiveName:     "dr-general",
     PartitionKey: org.GetOID(),
     Key:          "my-rule",
@@ -1574,25 +1519,24 @@ err := hive.Remove(limacharlie.HiveArgs{
 
 ```go
 // Create a batch
-batch := hive.NewBatch()
+batch := hive.NewBatchOperations()
 
 // Add multiple operations
-enabled := true
-batch.Add(limacharlie.HiveArgs{
-    HiveName:     "dr-general",
-    PartitionKey: org.GetOID(),
-    Key:          "rule-1",
-    Data:         limacharlie.Dict{/* ... */},
-    Enabled:      &enabled,
-})
-
-batch.Add(limacharlie.HiveArgs{
-    HiveName:     "dr-general",
-    PartitionKey: org.GetOID(),
-    Key:          "rule-2",
-    Data:         limacharlie.Dict{/* ... */},
-    Enabled:      &enabled,
-})
+for _, name := range []string{"rule-1", "rule-2"} {
+    batch.SetRecord(
+        limacharlie.RecordID{
+            Hive: limacharlie.HiveID{
+                Name:      "dr-general",
+                Partition: limacharlie.PartitionID(org.GetOID()),
+            },
+            Name: limacharlie.RecordName(name),
+        },
+        limacharlie.ConfigRecordMutation{
+            Data:   limacharlie.Dict{/* ... */},
+            UsrMtd: &limacharlie.UsrMtd{Enabled: true},
+        },
+    )
+}
 
 // Execute batch
 responses, err := batch.Execute()
@@ -1737,14 +1681,16 @@ The SDK retries a request automatically after a transient failure. A request get
 - Set appropriate timeouts for long-running operations
 - Use selectors to filter sensors server-side
 
-## Firehose CLI Tool
+## Firehose CLI Tool {#firehose-cli-tool_1}
 
 The `firehose` module provides a standalone CLI tool for streaming LimaCharlie data to local applications via TCP.
 
 ### Installation
 
 ```bash
-go install github.com/refractionPOINT/go-limacharlie/firehose@latest
+git clone https://github.com/refractionPOINT/go-limacharlie
+cd go-limacharlie/firehose
+go build -o firehose .
 ```
 
 ### Usage

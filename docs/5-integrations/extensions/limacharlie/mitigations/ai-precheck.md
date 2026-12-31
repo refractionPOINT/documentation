@@ -117,7 +117,7 @@ Both events are about the proposal (no `sid`) and are never filed as cases.
 | Event | When | Fields besides the envelope |
 | --- | --- | --- |
 | `mitigation.precheck_requested` | A check starts. | `precheck_id`, `agent`, `may_approve`, `digest`, `reason` (`proposed`, `requested`, `retry` or `backfill`: a proposal that was waiting with no check) and `precheck_hosts` (`sid`, `hostname`, `canary`; at most 200). |
-| `mitigation.prechecked` | The agent reported, or the check did not finish. | `outcome` (`reported` or `no_result`), `precheck_id`, `recommendation`, `summary`, `hosts`, `hosts_summary`, `evidence`, `action_taken` and `by: ai_agent:<name>` (`by: engine` for `no_result`, with `reason: no_report`, `attempts` and, below three in a row, `next_attempt_at`). A late report that replaces it carries `replaces: no_result`. |
+| `mitigation.prechecked` | The agent reported, or the check did not finish. | `outcome` (`reported` or `no_result`), `precheck_id`, `recommendation`, `summary`, `precheck_hosts` (the hosts the agent listed, each with its verdict; `hosts` is the proposal's host count), `hosts_summary`, `evidence`, `action_taken` and `by: ai_agent:<name>` (`by: engine` for `no_result`, with `reason: no_report`, `attempts` and, below three in a row, `next_attempt_at`). A late report that replaces it carries `replaces: no_result`. |
 
 When the agent approves, `mitigation.approved` carries `by: ai_agent:<name>` and `enforcement: monitor`. The engine installs the rule `ext-mitigation-ai-precheck` while `ai.agent` is set and `ai.precheck.enabled` is `true`, and removes it otherwise. See [Events](events.md).
 

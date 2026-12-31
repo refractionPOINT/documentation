@@ -46,9 +46,9 @@ Three patterns repeat across all of them:
 
 **When.** Once sensors are in.
 
-**At scale.** Put [asset tags](../../2-sensors-deployment/asset-tags.md) (`lc:asset:criticality:*`, `lc:asset:exposure:*`, `lc:asset:env:*`) on the installation keys, so a production server is scored as one from its first scan, with no per-tenant work. The extension's settings are an `extension_config` record, and `criticality_tag_overrides` maps tags you already use to the canonical values.
+**At scale.** Put [asset tags](../../2-sensors-deployment/asset-tags.md) (`lc:asset:criticality:*`, `lc:asset:exposure:*`, `lc:asset:env:*`) on the installation keys, so a production server is scored as one from its first scan, with no per-tenant work. The extension's settings are an `extension_config` record, and `criticality_tag_overrides` maps tags you already use to the canonical values for display and filters. It does not change the LC Risk score.
 
-**What it produces.** `vuln_finding.created`, `.closed`, `.kev_match` and `.state_changed` events. They are events, not detections: route them with an Output, or write a D&R rule that reports the ones you care about (for example KEV matches on critical assets) so they reach Cases.
+**What it produces.** `vuln_finding.created`, `.closed`, `.kev_match` and `.state_changed` events, and `vuln_host_finding.opened` and `.closed` for known-exploited CVEs on each host. They are events, not detections: route them with an Output, or write a D&R rule that reports the ones you care about (for example KEV matches on critical assets) so they reach Cases.
 
 **Billed.** [[price:vulnerability_reporting]] per endpoint per month.
 
@@ -108,7 +108,7 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 ## EPP: Microsoft Defender
 
-**What it is.** The [EPP extension](../../5-integrations/extensions/limacharlie/epp.md) shows Defender's status on each Windows host, streams the Defender log through the sensor, adds starter rules that alert on Defender detections, and lets you run Defender commands. It is for providers who manage the customer's Defender. The extension is free; it needs the LimaCharlie sensor on the host.
+**What it is.** The [EPP extension](../../5-integrations/extensions/limacharlie/epp.md) shows Defender's status on each Windows host, streams the Defender log through the sensor, adds starter rules that alert on Defender detections, and lets you run Defender commands. It is for providers who manage the customer's Defender. The extension is free. It needs the LimaCharlie sensor on the host, and subscriptions to the [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) and [Artifact](../../5-integrations/extensions/limacharlie/artifact.md) extensions.
 
 ## USB device control
 

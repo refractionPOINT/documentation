@@ -20,7 +20,7 @@ func main() {
 		PartitionKey: "YOUR_OID",
 		Key:          "my-saved-query",
 		Data: limacharlie.Dict{
-			"query":  "event/FILE_PATH ends with .exe",
+			"query":  "-1h | * | * | event/FILE_PATH ends with '.exe'",
 			"stream": "event",
 		},
 		Enabled: &enabled,

@@ -10,8 +10,10 @@ Outputs fall into two groups, and they fail differently.
 
 | Group | Outputs | How records are sent |
 |-------|---------|----------------------|
-| Streaming | Syslog, Webhook, Kafka, Google Pub/Sub, Azure Event Hub, Slack, Microsoft Teams, Telegram, SMTP and similar | The output accepts records one at a time. Some destinations, such as Google Pub/Sub, group them for transmission. |
+| Streaming | Syslog, Webhook, WebSocket, Kafka, Google Pub/Sub, Azure Event Hub, Slack, Microsoft Teams, Telegram, SMTP, Tines, Torq and Datadog | The output accepts records one at a time. Some destinations, such as Google Pub/Sub, group them for transmission. |
 | Batch | Amazon S3, Google Cloud Storage, Azure Storage Blob, SFTP, SCP, BigQuery, Elastic, OpenSearch, Humio and Webhook Bulk | Records are buffered locally and uploaded together as a batch. |
+
+Webhook, SMTP, Slack, Microsoft Teams, Telegram, Tines and Torq outputs send one message per record, so they cannot be used with the `event` stream: creating one is refused with `not supported for type: event`. To send all events over HTTP, use [Webhook (Bulk)](destinations/webhook-bulk.md). To send only chosen events to one of these destinations, use the `tailored` stream with a D&R [`output`](../../8-reference/response-actions.md#output) action.
 
 ## Streaming outputs
 
@@ -38,7 +40,7 @@ By default an output processes up to 100,000 records at the same time. When the 
 LimaCharlie buffers records locally and sends a batch when either of these happens first:
 
 - `sec_per_file` seconds have passed. The default is 120 and the maximum is 3600.
-- The batch holds about 10 MiB of records, measured before compression.
+- The batch holds about 10 MiB of records (50 MiB for BigQuery), measured before compression.
 
 Each batch gets up to 50 upload attempts, 2 seconds apart. Counting the uploads themselves, that is about 100 seconds or more. An error that a retry cannot fix stops the retries earlier. After the last failed attempt, LimaCharlie discards the batch. Part of it may already have reached the destination.
 

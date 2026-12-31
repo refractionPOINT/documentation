@@ -61,7 +61,7 @@ one ("Standard procedure for confirmed ransomware on an endpoint") means it is.
 - Maximum record size: 1 MB per SOP.
 
 !!! warning "New SOPs are created disabled"
-    Like every Hive record, an SOP is created **disabled** unless you pass
+    Like most Hive records, an SOP is created **disabled** unless you pass
     `--enabled` or set `usr_mtd.enabled: true`. Set it deliberately — an SOP is only
     meaningful if the agents reading it treat it as active policy.
 

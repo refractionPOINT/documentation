@@ -20,7 +20,7 @@ The following fields are required for configuration:
 ### Infrastructure as Code Deployment
 
 ```python
-sensor_type: "k8_pods"
+sensor_type: "k8s_pods"
 k8s_pods:
     client_options:
       identity:
@@ -31,8 +31,8 @@ k8s_pods:
       sensor_seed_key: "k8s-pods-sensor"
     root: "/var/log/pods"                              # Required: Pod logs directory
     write_timeout_sec: 600                             # Optional: defaults to 600
-    include_pods_re: "^production_.*"                  # Optional: include filter
-    exclude_pods_re: "^kube-system_kube-proxy-.*$"    # Optional: exclude filter
+    include_pods_re: "^web-.*"                         # Optional: only pods whose name matches (not the namespace)
+    exclude_pods_re: "^web-test-.*$"                   # Optional: skip pods whose name matches (not the namespace)
 ```
 
 ## Sample Kubernetes Configuration
