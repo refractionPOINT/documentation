@@ -16,7 +16,7 @@ Some output settings could be saved but did nothing. They now work, so an output
 - **Azure Storage Blob**: an output with a `dir` now writes its files into that folder. Before, it wrote them to the root of the container.
 - **Slack**: an output with a `custom_transform` now shows the result of the transform in the message's attachment. Before, it showed the whole record.
 - **Format options set to `1`**: `is_flat`, `is_prefix_data`, `is_payload_as_string` and `is_no_routing` now accept `1` as well as `true`, and so does `is_force_path_style` for Amazon S3. Before, `1` was ignored.
-- **Delete on failure set to `1`**: `is_delete_on_failure` now accepts `1` as well as `true`. An output that has it is deleted for good when a delivery fails. Before, `1` was ignored and the output was only disabled for a while.
+- **Delete on failure set to `1`**: [`is_delete_on_failure`](../5-integrations/outputs/delivery.md#after-a-failure) now accepts `1` as well as `true`. LimaCharlie then tries to delete the output for good when a delivery fails. Before, `1` was ignored and the output was only disabled for a while.
 
 To keep the output as it was, remove the setting.
 
