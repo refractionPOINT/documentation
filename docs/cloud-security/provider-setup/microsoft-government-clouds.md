@@ -15,8 +15,9 @@ In the web app, **Microsoft cloud** is a select on the Azure and Entra ID
 **Configuration** step. It defaults to **Commercial**, which writes nothing to the
 record. Pick **GCC High** or **DoD** if your tenant signs in at
 `login.microsoftonline.us`. Pick **GCC** if your tenant is Microsoft 365 GCC
-(moderate); the test cannot detect that choice for you. The provider list then shows the cloud next to the
-tenant, and the setup instructions and generated PowerShell follow your choice.
+(moderate); the test cannot always detect that for you. The provider list then
+shows the cloud next to the tenant, and the setup instructions and generated
+PowerShell follow your choice.
 
 | Value | Web app label | Use it when |
 |---|---|---|
@@ -168,20 +169,22 @@ fails and the message names the cloud the tenant is in and the value to set:
 > this tenant is in Microsoft's US Government (GCC High) cloud, but the connection
 > is set to Commercial; set Microsoft cloud to GCC High
 
-The check is named `microsoft_cloud` ("Tenant is in the declared Microsoft
-cloud"). On a mismatch the `auth` check fails with the same message, because no
-token request can succeed against the wrong cloud. It works in both directions:
+A mismatch is reported as a failed `auth` check, because no token request can
+succeed against the wrong cloud. It works in both directions:
 a commercial tenant saved as GCC High is refused too, with a message that names
 Commercial as the value to set.
 
 Fix the field and test again. The test never changes the field for you. When
-Microsoft's metadata cannot be read or its values are not recognized, the check
-fails as optional and the test goes on to the credential checks, so only a
-confirmed mismatch blocks the connection.
+Microsoft's metadata cannot be read or its values are not recognized, an optional
+check named `microsoft_cloud` ("Tenant is in the declared Microsoft cloud") fails
+and the test goes on to the credential checks, so only a confirmed mismatch
+blocks the connection.
 
-A GCC tenant is not told apart from a commercial one: Microsoft reports no
-separate sub-scope for it, so the test does not flag a `commercial` / `gcc`
-choice. Choosing between those two is your declaration.
+A GCC tenant saved as Commercial is flagged only when Microsoft's metadata marks
+the tenant as GCC. The optional `microsoft_cloud` check then fails and tells you
+to select GCC, and the test continues. Some GCC tenants carry no such mark, and a
+commercial tenant saved as GCC is not flagged, so choosing between those two
+remains your declaration.
 
 For an `entra` connection in GCC High or DoD, the test also requests an Exchange
 Online token, so a tenant that cannot be read there fails the test with a clear

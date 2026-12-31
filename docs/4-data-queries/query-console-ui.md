@@ -19,6 +19,8 @@ To view and operate the Query Console, the following permissions are required:
     3. Filter - the actual query filter using individual fields and operations on top of them.
     4. Projections (optional) - control output columns, sort results via `ORDER BY` and/or aggregate the data with `GROUP BY` , `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`  and more. See LCQL reference and Examples for details.
 
+    Two buttons above the editor help you start and reuse a query. **Ask AI** drafts an LCQL query from a plain-language description. **Create D&R rule**, available when you search events, converts the query into the detection part of a new draft rule, for you to complete and save.
+
 3. **Time period:** Set the searchable time period using three options: last [time period],  around [time frame], and absolute "from start→to finish".
 
     ![Event Type - filter results to only return specific types of events](../assets/images/image(340).png)
@@ -59,7 +61,8 @@ To view and operate the Query Console, the following permissions are required:
 
     1. A **Tab Columns** section appears in the **Fields** sidebar when table view is selected. Columns can be viewed or removed here.
     2. **Event Details** allows you to click on an event and perform applicable event actions like **Build a D&R Rule**.
-    3. **Download** all the events you've retrieved in a [.ndjson format](https://github.com/ndjson/ndjson-spec). The automatic download of the entire time range is coming soon.
+    3. **Download** the results once the search has finished loading. Under **Visible columns**, choose CSV, Excel (XLSX), HTML or PDF. Under **All fields**, choose [NDJSON](https://github.com/ndjson/ndjson-spec), CSV or Excel (XLSX). Use NDJSON for very large result sets: the other formats have a row limit.
+    4. **Add to Case** lets you select events or detections in the results and add them to a [case](../5-integrations/extensions/limacharlie/cases.md). It shows when the organization uses the Cases extension.
 
     ![A Tab Columns section appears in the Fields sidebar when table view is selected](../assets/images/image(342).png)
 

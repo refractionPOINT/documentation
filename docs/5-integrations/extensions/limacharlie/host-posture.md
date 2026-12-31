@@ -13,8 +13,8 @@ Host Posture checks your Windows, macOS and Linux sensors for misconfigurations:
 ## Requirements
 
 - The `ext-host-posture` extension subscribed in the organization. See [Enabling the extension](#enabling-the-extension).
-- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. The [Linux root encryption and firewall rules](#linux-root-encryption-and-firewall) need evaluator 1.7. A sensor that cannot run a rule reports it `unsupported`, never passing. The exception is a 32-bit x86 Linux sensor: the evaluator does not run there, and every rule reports `error`.
-- The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule for the scan reply (`ext-host-posture-scan-replies`) to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
+- Windows, macOS or Linux sensors on version 5.4.4 or later. Host Posture does not scan an older sensor: it lists the host as [needing a sensor update](#why-a-host-has-no-results), and the next sweep after the update scans it. Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. The [Linux root encryption and firewall rules](#linux-root-encryption-and-firewall) need evaluator 1.7. A sensor that cannot run a rule reports it `unsupported`, never passing. The exception is a 32-bit x86 Linux sensor: the evaluator does not run there, and every rule reports `error`.
+- The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule (`ext-host-posture-scan-replies`) for the scan reply, the `POSTURE_SCAN_REP` event, to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
 - [Permissions](#permissions): `host_posture.get` and `host_posture.set` for rules (saving, enabling, disabling or setting the expiry of a rule also needs `sensor.task`), and `ext.request` to scan, sweep, install the default pack and read results.
 
 ## Enabling the extension
@@ -88,7 +88,7 @@ Because the pack lives in your hive, you can disable a rule that does not suit y
 
 ### Keeping the pack up to date
 
-Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration), shown in the web app as **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab. New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
+Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration), shown in the web app as **Keep the default rules up to date automatically** on the **Host Posture > Settings** page. New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
 
 While it is on:
 
@@ -129,7 +129,7 @@ New rules arrive enabled, even if you installed the pack with **Install new rule
 
 #### Turning it off
 
-Clear **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab, or set `auto_deploy_new_rules` to `false` in the [extension configuration](#extension-configuration). From then on nothing is added or updated, and nothing already added is removed.
+Clear **Keep the default rules up to date automatically** on the **Host Posture > Settings** page, or set `auto_deploy_new_rules` to `false` in the [extension configuration](#extension-configuration). From then on nothing is added or updated, and nothing already added is removed.
 
 If you turn it on again, pack rules you have not changed are brought up to date, including updates released while it was off, and rules released after that are added. Only the new rules released while it was off stay out. They show as `new` in the install dialog.
 
@@ -178,13 +178,16 @@ See the [Linux catalog](host-posture-rule-reference.md#linux) for the values you
 
 ## Post-quantum readiness rules
 
-Nineteen rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They read the configuration of the SSH server, nginx and Apache, the SSH server's public host keys, and the certificate authorities the host trusts. They report what is weak today, what switches off the post-quantum methods current software offers, and which keys to replace first. They carry the rule tag `threat-pack:pqc-readiness`.
+Nineteen rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They carry the rule tag `threat-pack:pqc-readiness` and cover two areas:
 
-Each failing instance carries three evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. The one exception is `lc.app.sshd.warn-weak-crypto-off`, which reports a switched-off log and carries only `crypto_use`. The rules about host keys and certificate authorities list the algorithm of each key they read. In the others the algorithm is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. Each rule also carries what it judged as evidence, such as the settings, the key files or the certificates, and its remediation text names the change to make.
+- **Servers** (14 rules). They read the configuration of the SSH server, nginx and Apache, and the SSH host keys. They report settings and keys that are weak today, settings that switch off the post-quantum methods current software offers by default, and which host keys to replace first.
+- **Trusted certificate authorities** (5 rules). They read the certificates each host trusts and report authorities with weak or small keys. These rules also run on Windows.
+
+Each failing instance carries evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. Two SSH rules carry fewer: `pq-signatures-removed` has no `crypto_algorithm`, and `warn-weak-crypto-off` has only `crypto_use`. For the rules that judge a server setting, the algorithm shown is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. For the rules that judge a key or a certificate, it is the algorithm of that key. Each rule also carries what it judged as evidence, such as the settings or the certificates, and every rule's remediation text says what to change.
 
 The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable, and [NIST's dates](../../../1-getting-started/post-quantum-readiness.md#nists-dates) say how long each algorithm stays allowed. Rules about keys on elliptic curves under 384 bits (P-256, Ed25519) also carry the tag `pqc:short-curve`: NIST deprecated those curves on 30 December 2026 and disallows new signatures with them after 31 December 2027, so they come before RSA and P-384 keys.
 
-### Server configuration
+### Server rules
 
 | Rule | Severity | Platforms | `pq_status` | What it reports |
 | --- | --- | --- | --- | --- |
@@ -193,8 +196,11 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 | `lc.app.sshd.legacy-host-keys` | medium | Linux, macOS | `legacy` | A DSA `HostKey`, or `ssh-dss` or `ssh-rsa` (RSA with SHA-1) in `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` (also read under its old name `PubkeyAcceptedKeyTypes`). |
 | `lc.app.sshd.no-pq-kex` | low | Linux, macOS | `classical` | `KexAlgorithms` is a fixed list with no `mlkem768x25519-sha256` or `sntrup761x25519-sha512`, or it removes them from the defaults. |
 | `lc.app.sshd.pq-kex-unavailable` | info | Linux | `classical` | No `KexAlgorithms` replacement line, and the installed OpenSSH has no hybrid in its defaults: older than 8.9, or older than 9.9 with a `-` line that removes its only hybrid. |
-| `lc.app.sshd.pq-signatures-removed` | low | Linux | `classical` | OpenSSH 10.6 or later, where `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` leaves out the hybrid signature scheme `ssh-mldsa44-ed25519` that the version enables by default. |
-| `lc.app.sshd.warn-weak-crypto-off` | low | Linux, macOS | | `WarnWeakCrypto` is off, so the server no longer logs the clients that connect without a post-quantum key exchange. |
+| `lc.app.sshd.weak-rsa-host-key` | medium | Linux, macOS | `legacy` | A host public key in `/etc/ssh` is an RSA key under 2048 bits. |
+| `lc.app.sshd.short-curve-host-key` | info | Linux, macOS | `classical` | The host public keys in `/etc/ssh` include an Ed25519 or ECDSA P-256 key, and none is a post-quantum key. Tagged `pqc:short-curve`. |
+| `lc.app.sshd.no-pq-host-key` | info | Linux, macOS | `classical` | None of the host public keys in `/etc/ssh` is a post-quantum key, and none is Ed25519 or P-256 either: they are all RSA, P-384 or P-521. |
+| `lc.app.sshd.pq-signatures-removed` | low | Linux | `classical` | OpenSSH is 10.6 or later, but `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` leaves out `ssh-mldsa44-ed25519`. |
+| `lc.app.sshd.warn-weak-crypto-off` | low | Linux, macOS | None | `WarnWeakCrypto` is off, so the SSH server no longer logs the clients that connect without a post-quantum key exchange. You need that log to find old clients. |
 | `lc.app.nginx.no-pq-tls` | low | Linux | `classical` | `ssl_protocols` leaves out TLSv1.3, or `ssl_ecdh_curve` or `ssl_conf_command Groups` pins a list with no ML-KEM hybrid. |
 | `lc.app.apache.no-pq-tls` | low | Linux | `classical` | `SSLProtocol` leaves out TLSv1.3, or `SSLOpenSSLConfCmd Groups` or `Curves` pins a list with no ML-KEM hybrid. |
 | `lc.app.apache.legacy-tls` | medium | Linux | `legacy` | `SSLProtocol` enables SSLv3, TLSv1 or TLSv1.1, by name or through `all` without removing each of them (the stock `all -SSLv3` still leaves TLS 1.0 and 1.1 on), where the installed OpenSSL would serve them. |
@@ -202,33 +208,25 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 
 OpenSSH offers `sntrup761x25519-sha512` by default from 8.9, prefers it from 9.0, adds `mlkem768x25519-sha256` in 9.9 and makes it the default in 10.0 ([OpenSSH release notes](https://www.openssh.com/releasenotes.html)). OpenSSL 3.5 and later add the hybrid TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` to their default group list ([OpenSSL 3.5 notes](https://www.openssl.org/news/openssl-3.5-notes.html)). So for the `no-pq` rules, the usual fix is to delete the pinned line and upgrade the software. If you must keep a list, name the hybrid first, as each rule's remediation shows.
 
-### SSH host keys
+The host key rules read only the public halves of the keys (`/etc/ssh/ssh_host_*_key.pub`), never the private keys. `short-curve-host-key` and `no-pq-host-key` never report the same server. OpenSSH creates an Ed25519 and a P-256 host key by default, so expect `short-curve-host-key` on almost every SSH server: it is an inventory of which servers to move, not an alarm. Adding a post-quantum host key (`ssh-mldsa44-ed25519`, OpenSSH 10.6 or later) closes either one, even while the old keys stay for older clients. On most hosts the first step is an OpenSSH upgrade.
 
-These rules read the public halves of the server's host keys (`/etc/ssh/ssh_host_*_key.pub`). The private keys are never read.
+### Trusted certificate authority rules
 
-| Rule | Severity | Platforms | `pq_status` | What it reports |
-| --- | --- | --- | --- | --- |
-| `lc.app.sshd.weak-rsa-host-key` | medium | Linux, macOS | `legacy` | An RSA host key under 2048 bits. |
-| `lc.app.sshd.short-curve-host-key` | info | Linux, macOS | `classical` | An Ed25519 or ECDSA P-256 host key on a server that has no post-quantum one. Tagged `pqc:short-curve`. |
-| `lc.app.sshd.no-pq-host-key` | info | Linux, macOS | `classical` | No post-quantum host key, on a server whose keys are all RSA, P-384 or P-521. |
+These five rules run on Linux, Windows and macOS and need evaluator 1.4 (sensor 5.5.0 or later). An older sensor reports them `unsupported`. Each trust store with a matching authority is one instance, and its evidence lists the certificates by subject and SHA-256. Expired certificates are not reported.
 
-The last two never report the same server. OpenSSH creates an Ed25519 and a P-256 host key by default, so expect `short-curve-host-key` on almost every SSH server: it is an inventory of which servers to move, not an alarm. Adding a post-quantum host key (OpenSSH 10.6 or later) closes it, even while the old keys stay for older clients.
+| Rule | Severity | `pq_status` | What it reports |
+| --- | --- | --- | --- |
+| `lc.trust.roots.legacy-crypto-admin` | medium | `legacy` | An authority your side added has weak cryptography: an RSA key under 2048 bits, a DSA key, an elliptic-curve key under 256 bits, or, when it is not self-signed, an MD2, MD4, MD5 or SHA-1 signature. |
+| `lc.trust.roots.legacy-crypto-vendor` | low | `legacy` | The same weaknesses, in an authority the operating system or a runtime such as Java ships. |
+| `lc.trust.roots.short-curve-admin` | low | `classical` | An authority your side added is not weak today, but its key is on an elliptic curve under 384 bits, such as P-256 or Ed25519. Replace it before the end of 2027. Tagged `pqc:short-curve`. |
+| `lc.trust.roots.small-key-admin` | low | `classical` | An authority your side added is not weak today, but its RSA key is under 3072 bits, for example RSA-2048. Plan its replacement. |
+| `lc.trust.roots.p256-vendor` | info | `classical` | An authority the operating system or a runtime ships has an ECDSA P-256 key. Tagged `pqc:short-curve`. |
 
-### Trusted certificate authorities
-
-These rules read the certificate authorities (CAs) the host trusts, and leave out expired ones. The `admin` rules cover the CAs that someone on your side added. The `vendor` rules cover the ones that came with the operating system or runtime.
-
-| Rule | Severity | Platforms | `pq_status` | What it reports |
-| --- | --- | --- | --- | --- |
-| `lc.trust.roots.legacy-crypto-admin` | medium | Linux, Windows, macOS | `legacy` | A CA you added with an RSA key under 2048 bits, a DSA key, an elliptic-curve key under 256 bits or, when it is not self-signed, an MD2, MD4, MD5 or SHA-1 signature. |
-| `lc.trust.roots.legacy-crypto-vendor` | low | Linux, Windows, macOS | `legacy` | The same weaknesses in a CA from the vendor's store. |
-| `lc.trust.roots.short-curve-admin` | low | Linux, Windows, macOS | `classical` | A CA you added with an elliptic-curve key under 384 bits. Tagged `pqc:short-curve`. |
-| `lc.trust.roots.small-key-admin` | low | Linux, Windows, macOS | `classical` | A CA you added with an RSA key from 2048 to 3071 bits. |
-| `lc.trust.roots.p256-vendor` | info | Linux, Windows, macOS | `classical` | A CA from the vendor's store with an ECDSA P-256 key. Tagged `pqc:short-curve`. |
+An authority **your side added** is a file in a CA anchor directory on Linux, an admin trust setting on macOS, or a certificate in a Group Policy or Active Directory enterprise store on Windows. Start with the three `admin` rules: you own the authority, and every host that trusts it has to learn its replacement. The `vendor` rules are an inventory. The usual fix is to keep the operating system, its CA package and your runtimes up to date.
 
 ### Standards mapping
 
-Only three of these rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The others carry no standards reference. A rule with no mapping never shows up in the Standards view.
+Only three of the 19 rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The cipher and MAC rules (`lc.app.sshd.legacy-ciphers-macs`, `lc.app.apache.legacy-ciphers`) and all the other rules carry no standards reference. A rule with no mapping never shows up in the Standards view.
 
 ### An existing nginx rule that changed
 
@@ -240,7 +238,7 @@ Only three of these rules map to a [standards](#standards) control, all PCI DSS 
 
 ### Getting the rules
 
-The rules are part of the default pack. If [automatic updates](#keeping-the-pack-up-to-date) are on, rules released after you installed the pack are added for you, and an unedited `lc.app.nginx.legacy-tls` is updated. Otherwise, `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also replace an unedited `lc.app.nginx.legacy-tls` with the current version, add `--update`. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
+The rules are part of the default pack. If [automatic updates](#keeping-the-pack-up-to-date) are on, rules released after you installed the pack are added for you, and rules you have not edited are updated. Otherwise, `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also bring unedited rules to their current version, add `--update`. Do this when you add the `pqc:short-curve` rules: an earlier version of `lc.app.sshd.no-pq-host-key` or `lc.trust.roots.small-key-admin` still reports the same servers and authorities as they do. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
 
 ### Limits to know about
 
@@ -250,7 +248,7 @@ The rules are part of the default pack. If [automatic updates](#keeping-the-pack
 - **Package versions decide `pq-kex-unavailable` and `pq-signatures-removed`.** They use the upstream OpenSSH version in the package, since the sensor does not run `sshd`. For `pq-kex-unavailable`, a distribution that backports a hybrid method into an older OpenSSH is still reported: check with `sshd -T | grep kexalgorithms` before acting. A source-built OpenSSH is not seen.
 - **The OpenSSL version behind nginx and Apache is not read** by the `no-pq-tls` rules. Removing the pinned directive is not enough on an OpenSSL older than 3.5: the library must be upgraded too.
 - **Alpine is unsupported by the legacy-TLS rules.** They decide from the installed OpenSSL packages, and the sensor cannot read Alpine's package manager. This differs from a host whose package manager is readable but has no OpenSSL package: that host is still reported.
-- **macOS.** The sshd rules run on macOS, except `pq-kex-unavailable` and `pq-signatures-removed`, which are Linux only: there is no package probe for OpenSSH on macOS and no verified source for which post-quantum methods Apple's build offers. The nginx and Apache rules are Linux only.
+- **macOS.** The sshd rules run on macOS, except `pq-kex-unavailable` and `pq-signatures-removed`, which are Linux only: there is no package probe for OpenSSH on macOS and no verified source for which hybrid methods Apple's build offers. The nginx and Apache rules are Linux only.
 - **Servers without TLS** are not told apart from servers with TLS, and a virtual host that overrides a good global value is reported on its own file.
 
 ## Scheduled and on-demand scans
@@ -327,13 +325,13 @@ Statuses are `pass`, `fail`, `error`, `not_applicable` and `unsupported`. Severi
 
 ### The Host Posture page
 
-The page in the web app has an Overview, Results (per rule), Hosts, Rules and Standards tab, with the same data as the commands above.
+In the web app, **Host Posture** in the organization's menu opens six pages: **Overview**, **Hosts**, **Results by rule**, **Standards**, **Rules** and **Settings**. They show the same data as the commands above.
 
-- **First run.** With no enabled rule, the Hosts and Results tabs say so and point to the Rules tab, where you can install the default rule pack or write your own. With rules enabled but nothing scanned yet, the Overview and Standards tabs point to **Scan** and **Sweep**.
+- **First run.** With no enabled rule, the Hosts and Results by rule pages say so and point to the Rules page, where you can install the default rule pack or write your own. With rules enabled but nothing scanned yet, the Overview and Standards pages point to **Scan** and **Sweep**.
 - **Scan and Sweep failures.** If a scan or a sweep does not start, a plain notice stays on the page, with **Retry** and **Dismiss**, until you act on it. It does not disappear like a toast. When the extension did not answer, it says the scan or sweep may not have started.
-- **Rule list.** The Results tab shows how much of the list is loaded ("50 of 110 rules loaded"), counting every rule that matches the filters, not only the pages loaded.
+- **Rule list.** The Results by rule page shows how much of the list is loaded ("50 of 110 rules loaded"), counting every rule that matches the filters, not only the pages loaded.
 - **Host links.** A host opens in a side sheet whose address you can share, and the hosts listed in a rule's sheet link to it too. A link to a sensor that Host Posture has no record of says so, with a way back to the list. A link that does not name a host at all says "Not a host link".
-- **Times.** Times on a host's results, and the "counts as of" time of the Standards tab, follow the time zone in your preferences, and the Standards tab names the zone.
+- **Times.** Times on a host's results, and the "counts as of" time of the Standards page, follow the time zone in your preferences, and the Standards page names the zone.
 
 ### Hosts scanned, and what "assessed" means
 
@@ -346,6 +344,45 @@ The word "assessed" has been used for three different numbers, so check which on
 | The summary (`results summary`, field `hosts_assessed`) | Hosts that hold a current result of any status, which means every host that answered a scan. The web app and this page call it "hosts scanned". |
 
 The `assessed` field of `query_rules` is a different, older definition (pass + fail + `subject_not_found`, errors left out) that Cloud Security uses to resolve findings. Read `evaluated` for the number of hosts a rule assessed. `subject_not_found` counts the hosts where a failure closed because the thing it checked is gone. An older extension build does not return `evaluated`.
+
+### Why a host has no results
+
+Every host that Host Posture knows has a scan state. In the web app it is the **Scan** column of the **Hosts** page, which you can filter on. In the API it is `scan_state`:
+
+| `scan_state` | In the web app | Meaning | What to do |
+| --- | --- | --- | --- |
+| `scanned` | Scanned | The host answered at least one scan. | Nothing. |
+| `waiting_for_answer` | Waiting for answer | The online sensor received its first scan request and has not answered yet. | Wait. Results usually arrive within minutes. |
+| `waiting_for_sensor` | Sensor offline | The host was never scanned, and its sensor is offline. The request waits for it until `request_expires_at`. After that, the next sweep asks again. | Nothing. The host is scanned when it reconnects. |
+| `update_needed` | Sensor update needed | The sensor is older than 5.4.4, so it is not scanned. An empty `sensor_version` means the version is not known, but the sensor never answered a scan. | Update the sensor. The next sweep scans the host. |
+| `access_restricted` | Restricted by an access scope | The sensor carries an [`acl:` tag](../../../7-administration/access/resource-acls.md) for a scope that Host Posture is not a member of, so scan requests do not reach it. | See [below](#hosts-restricted-by-an-access-scope). |
+
+Results from an earlier scan stay, with their date, when a host moves to `update_needed` or `access_restricted`.
+
+To see the counts and list the hosts in one state:
+
+```bash
+# hosts_by_state, and the progress of the running sweep
+limacharlie host-posture results summary
+
+# the hosts that need a sensor update
+limacharlie extension request --name ext-host-posture --action query_hosts --data '{"state": "update_needed"}'
+```
+
+`limacharlie host-posture results host --sid <sensor id>` shows `scan_state`, `sensor_version`, `requested_at` and `request_expires_at` for one host.
+
+A host can also be missing from the list, because Host Posture has not reached it yet. The first sweep of an organization is spread over about two hours. Later scheduled sweeps of a large fleet are spread over up to three quarters of the period: 18 hours on a daily schedule, a little over 5 days on a weekly one. Small fleets are done much sooner. While a sweep runs, `results summary` reports it under `sweep`: `progress_pct`, `sensors_tasked`, `finish_by`, and the sensors left out as `sensors_update_needed` and `sensors_access_restricted`. `first_scans_waiting` means new hosts are queued for their first scan. They are scanned without any action from you.
+
+#### Hosts restricted by an access scope
+
+To let Host Posture scan a host in `access_restricted`, an organization administrator does one of these:
+
+- Adds the organization's API keys whose names start with `_ext-host-posture-` and `_ext-reliable-tasking-` as members of each scope on the sensor. Add the one that starts with `_ext-exfil-` too if it is not a member yet. `results host` lists the sensor's scopes in `access_scopes`.
+- Removes the scope's `acl:` tag from the sensor. This is the only way for a bare `acl:` tag with no scope name.
+
+The host is scanned at its next scheduled sweep.
+
+Access scopes also limit what each person or API key sees. A caller sees only the hosts whose scopes they are all a member of, and every count covers only those hosts. So two people can see different totals. While Host Posture sorts the hosts by scope, for example right after the first scope is enforced, answers carry `access_scopes_pending: true` and counts read 0 for callers with limited access. The numbers fill in by themselves.
 
 ### A host's operating system
 
@@ -493,7 +530,7 @@ Everything except `docker`, `kubernetes`, `nginx`, `800-53r5` and `4.0` is OS-sp
 
 ### In the web app
 
-The Standards tab of the Host Posture page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
+The **Host Posture > Standards** page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
 
 - Filter by framework, benchmark and status, and search by control id, title, benchmark name (or short name, such as "RHEL 9 STIG") or the id or title of a rule mapped to the control. Filtering, sorting and paging happen on the server, so the list and the counts always cover every control, not only the rows loaded in the browser. Selecting the **Unspecified benchmark** card above the list shows only the controls with no benchmark.
 - When you search, each row says why it matched: the control id, its title, its benchmark, or a rule mapped to it (the rule is named, even when it is not among the 25 rules a row lists).
@@ -526,15 +563,15 @@ limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status pass
 ```
 
-`results standards` takes `--framework` (`cis`, `stig`, `nist`, `pcidss` or a key of your own), `--benchmark`, `--unspecified`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--unspecified` (the same as `--benchmark -`) lists only the controls with no benchmark; it combines with the other filters and is refused together with a `--benchmark` other than `-`. `--search` also matches a benchmark's short name, and each row then says why it matched (`matched_on`, see [`query_standards`](#extension-actions)). `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. Its output includes `as_of`, `complete` and, when `complete` is `false`, `complete_detail`; with `--all`, `complete` is `true` only when every page was complete. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row. `results standard` prints neither `as_of` nor `complete`: to know whether a control's counts are final, read `complete` from `results standards`.
+`results standards` takes `--framework` (`cis`, `stig`, `nist` or `pcidss`; for a framework of your own, call [`query_standards`](#extension-actions) with `limacharlie extension request`), `--benchmark`, `--unspecified`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--unspecified` (the same as `--benchmark -`) lists only the controls with no benchmark; it combines with the other filters and is refused together with a `--benchmark` other than `-`. `--search` also matches a benchmark's short name, and each row then says why it matched (`matched_on`, see [`query_standards`](#extension-actions)). `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. Its output includes `as_of`, `complete` and, when `complete` is `false`, `complete_detail`; with `--all`, `complete` is `true` only when every page was complete. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row. `results standard` prints neither `as_of` nor `complete`: to know whether a control's counts are final, read `complete` from `results standards`.
 
-`results hosts` takes `--os-state` (`unknown`, `identified`, `pending` or `undetermined`) besides `--platform`, `--severity`, `--status` and `--search`. The output of every command is the extension's answer as is, so the fields described on this page (`hosts_total`, `hosts_os_pending`, `hosts_os_undetermined`, `matched_on`, `error_any`, `os_reason`) appear in it as soon as the extension sends them, and `limacharlie host-posture results standards --ai-help` (and the same for `hosts`, `standard` and `rule-hosts`) explains each of them. `results benchmarks` takes no options and prints `{frameworks, benchmarks}`: see [`list_benchmarks`](#extension-actions).
+`results hosts` takes `--os-state` (`unknown`, `identified`, `pending` or `undetermined`) besides `--platform`, `--severity`, `--status` (`fail`, `error` or `pass`) and `--search`. The output of every command is the extension's answer as is, so the fields described on this page (`hosts_total`, `hosts_os_pending`, `hosts_os_undetermined`, `matched_on`, `error_any`, `os_reason`) appear in it as soon as the extension sends them, and `limacharlie host-posture results standards --ai-help` (and the same for `hosts`, `standard` and `rule-hosts`) explains each of them. `results benchmarks` takes no options and prints `{frameworks, benchmarks}`: see [`list_benchmarks`](#extension-actions).
 
 ### Extension actions
 
-The actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`. Besides `query_standards` and `query_standard` below, the results actions are `query_summary`, `query_hosts`, `query_host`, `query_rules`, `query_rule_hosts` and `list_benchmarks`.
+The actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`. Besides `query_standards` and `query_standard` below, the results actions are `query_summary`, `query_hosts`, `query_host`, `query_rules`, `query_rule_hosts`, `query_rule_counts` and `list_benchmarks`. `query_rule_counts` takes `rule_ids` (1 to 100 rule ids) and an optional sensor `selector`, and returns how many of the matching hosts fail each rule. `default_pack` takes no parameters and returns the default rules with their `pack_version`. The `record` of each entry in `rules` is exactly what a `host_posture_rule` hive record holds.
 
-`query_hosts` takes `platform`, `severity`, `status`, `search`, `os_state` (`unknown`, `identified`, `pending` or `undetermined`, see [A host's operating system](#a-hosts-operating-system)), `cursor` and `limit`. Hosts are ordered worst first, also when searching and with `os_state`. Each host has `sid`, `hostname`, `platform`, `failing`, `errors`, `worst_severity`, `last_scan_at`, `os`, `os_state` and `os_reason` (empty unless `os_state` is `undetermined`, see [A host's operating system](#a-hosts-operating-system)). `query_host` also returns `os`, `os_state` and `os_reason`, and `found`: `false` means Host Posture has no record of that sensor id (it was never tasked or scanned by the extension, or was removed with its sensor), and the call still succeeds, with empty fields and no results. `found: true` with no results and `last_scan_at` null is a sensor that is known but has not answered a scan yet. `query_rule_hosts` takes `rule_id`, `status`, `cursor` and `limit`, and each host has `sid`, `hostname`, `platform`, `instances`, `first_seen`, `last_seen`, `os`, `os_state` and `os_reason`. `query_rules` returns for each rule `evaluated`, `failing`, `errors`, `passing`, `subject_not_found`, `not_applicable` and `assessed`, as described under [what "assessed" means](#hosts-scanned-and-what-assessed-means). It also returns `total`: the number of enabled rules matching the `severity`, `platform` and `search` filters, whatever the `cursor` and `limit`, so a client can say "50 of 110 rules loaded". It is the same on every page.
+`query_hosts` takes `platform`, `severity`, `status` (`fail`, `error` or `pass`), `search`, `os_state` (`unknown`, `identified`, `pending` or `undetermined`, see [A host's operating system](#a-hosts-operating-system)), `state` (a scan state, see [Why a host has no results](#why-a-host-has-no-results)), `cursor` and `limit`. Hosts are ordered worst first, also with `os_state`. With `search` and no `os_state`, they are ordered by hostname. Each host has `sid`, `hostname`, `platform`, `failing`, `errors`, `worst_severity`, `last_scan_at`, `scan_state`, `sensor_version`, `requested_at`, `request_expires_at`, `os`, `os_state` and `os_reason` (empty unless `os_state` is `undetermined`, see [A host's operating system](#a-hosts-operating-system)). `query_host` also returns `os`, `os_state` and `os_reason`, and `found`: `false` means Host Posture has no record of that sensor id (it was never tasked or scanned by the extension, or was removed with its sensor), and the call still succeeds, with empty fields and no results. `found: true` with no results and `last_scan_at` null is a sensor that is known but has not answered a scan yet. `query_rule_hosts` takes `rule_id`, `status`, `cursor` and `limit`, and each host has `sid`, `hostname`, `platform`, `instances`, `first_seen`, `last_seen`, `os`, `os_state` and `os_reason`. `query_rules` returns for each rule `evaluated`, `failing`, `errors`, `passing`, `subject_not_found`, `not_applicable` and `assessed`, as described under [what "assessed" means](#hosts-scanned-and-what-assessed-means). It also returns `total`: the number of enabled rules matching the `severity`, `platform` and `search` filters, whatever the `cursor` and `limit`, so a client can say "50 of 110 rules loaded". It is the same on every page.
 
 `list_benchmarks` takes no parameters and returns the whole catalog, whether an enabled rule uses a benchmark or not:
 
@@ -706,7 +743,7 @@ The events reach LimaCharlie through the extension's adapter, but the detection 
 
 ### Create a rule with AI
 
-On the Rules tab of the Host Posture page, **Create with AI** opens an AI session for writing a rule. The session reads the rule documentation, asks what you want to detect, writes the rule together with its tests, validates it, and saves it to your `host_posture_rule` hive. Review the rule it saved before you rely on it: it is an ordinary record, so you can read it, edit it, or disable it like any other rule. To have it count in the [Standards view](#standards), tell the assistant which benchmark and control the check maps to.
+On the **Host Posture > Rules** page, **Create with AI** opens an AI session for writing a rule. The session reads the rule documentation, asks what you want to detect, writes the rule together with its tests, validates it, and saves it to your `host_posture_rule` hive. Review the rule it saved before you rely on it: it is an ordinary record, so you can read it, edit it, or disable it like any other rule. To have it count in the [Standards view](#standards), tell the assistant which benchmark and control the check maps to.
 
 ### Writing a rule yourself
 

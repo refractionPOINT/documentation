@@ -83,7 +83,7 @@ limacharlie mailsec coverage --oid $OID --output yaml --filter 'entitlement'
 | `gate_reason` | Present only when mail is **not** being worked, naming why. Absent is the healthy state — branch on the key, not on an empty string. `not_subscribed` describes an organization whose `coverage` call is itself refused, so you will not normally see it here. Older deployments can still send `trial_expired` (collection paused because a former trial ended); treat it as "collection paused, upgrade to resume". Current deployments never send it, because the free tier does not expire |
 | `plan` | `free` (sensor quota 2 or less: perpetual, capped at 10 mailboxes) or `paid`. Older deployments can still send `trial` during a rollout; read it as `free`. There is no trial clock: nothing here counts down or expires. Omitted when `resolved` is `false` |
 | `mailbox_cap`, `mailbox_cap_enforced` | For a free organization, the protected-mailbox ceiling (**10**), and whether it is actually being enforced. Omitted when `resolved` is `false` |
-| `mailboxes_active`, `mailboxes_over_cap`, `mailbox_cap_reached` | For a free organization: how many mailboxes are protected, how many were found and left unprotected because of the cap, and whether the cap is reached. This is the shortfall as a **number** — how much of the estate is not covered — rather than something to infer |
+| `mailboxes_active`, `mailboxes_held_by_cap`, `mailboxes_over_cap`, `mailbox_cap_reached` | For a free organization: how many mailboxes are protected, how many were found and are waiting because the cap is full, how many are still protected above the cap until the extras are moved out, and whether the cap is reached. `mailboxes_held_by_cap` is the shortfall as a **number**: how much of the estate is not covered. `mailboxes_over_cap` is normally `0`, which does not mean every mailbox is protected |
 | `purge_schedule_available` | `false` means the schedule could not be **read**, so the pending-deletion fields are absent rather than rendered as "nothing scheduled" |
 | `purge_scheduled_at`, `purge_reason`, `purge_days_remaining`, `purge_cancellable` | A pending deletion, why, when, and whether undoing the condition withdraws it |
 
@@ -321,7 +321,7 @@ a clock.
 |---|---|
 | **30 days** after unsubscribing | Everything Email Security holds for the organization is permanently deleted |
 | **Resubscribing inside those 30 days** | Cancels the scheduled deletion, and ingestion resumes |
-| **Deleting the organization** | Deletes it immediately |
+| **Deleting the organization** | Everything is permanently deleted after a **7-day** grace period |
 
 The 30 days exist so that an accidental unsubscribe, a lapsed card or a
 reorganization of who pays for what is recoverable. Nothing can reconstruct last

@@ -99,10 +99,10 @@ Each entry in the catalog has:
 - `refusals`: the reasons the destination may give when it refuses the read
   or the write. See [When a destination refuses](actions.md#when-a-destination-refuses).
 
-`lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1` and
-`jira@1` use a [shared connection](actions.md#connections). `jira@1` needs the
-policy's `identity` as well: without it, the policy is refused with
-`REFERENCE_INVALID` on `identity`.
+`lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1`,
+`jira@1` and `http@1` use a [shared connection](actions.md#connections).
+`jira@1` needs the policy's `identity` as well: without it, the policy is
+refused with `REFERENCE_INVALID` on `identity`.
 
 ## Use another service
 

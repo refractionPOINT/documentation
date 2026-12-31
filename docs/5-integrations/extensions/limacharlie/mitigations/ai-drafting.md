@@ -47,7 +47,7 @@ On the Mitigations page, the **AI drafting** card offers **Install the LimaCharl
 **Use one of my agents** names an agent you already have and asks whether to start drafting with it (on by default); it does not turn drafting on by itself otherwise. The install dialog asks for:
 
 - the **AI provider**, which has no default;
-- the **model**, which has no default;
+- the **model**, filled in with a default for the provider you choose, which you can change;
 - the **provider API key**, as an existing organization secret or a new one, which is never shown again;
 - what the agent may do, **Write drafts only** or **Write drafts and activate them**;
 - the agent's record name, `mitigation-drafter` by default.

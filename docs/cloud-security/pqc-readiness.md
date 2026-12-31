@@ -150,7 +150,7 @@ DANE needs DNSSEC-signed MX hosts. A domain whose MX hosts are not DNSSEC-signed
 
 A lookup that fails (a DNS error, or a policy host that times out or refuses the connection) never opens or closes a finding: the previous state is kept until the next successful read.
 
-These rules read `MailDomainTransport` rows, which [custom posture rules](custom-rules.md) cannot yet target. The existing [mail posture rules](mail-posture-rules.md) cover the other mail resource types.
+These rules read `DkimConfig` and `MailDomainTransport` rows. [Custom posture rules](custom-rules.md) can target both. The [mail posture rules](mail-posture-rules.md) page covers the other mail resource types.
 
 ## The `pqc-readiness` compliance framework
 
@@ -179,7 +179,7 @@ Control 3.1a is separate from 3.1 because these curves have an earlier date. It 
 
 Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. Such a parity control (3.1a is not one) reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
 
-The manual controls take [scoped evidence](compliance.md#scoped-assignments) like any other manual control. For `pqc-6.1`, the endpoint `NETWORK_CRYPTO` event and the Host Posture rules described in the [overview](../1-getting-started/post-quantum-readiness.md) are evidence you can attach.
+For the manual controls, [write an attestation](compliance.md#attest-a-manual-control) and save a run. For `pqc-6.1`, the endpoint `NETWORK_CRYPTO` event and the Host Posture rules described in the [overview](../1-getting-started/post-quantum-readiness.md) are evidence you can attach.
 
 On the console's Crypto Readiness page, `mail-inbound-tls-downgradable` is counted under **Other**, not **Legacy**. The rest of `pqc-5.1` (the VPN rules) and `pqc-5.1a` stay under **Legacy**. **Legacy** means weak cryptography in use or accepted today. A mail domain without an enforced MTA-STS policy or DANE is a hardening gap that nearly every domain has, and counting it as legacy would bury the weak cryptography that needs fixing first. Observed plaintext SMTP in the [email worklist](../1-getting-started/post-quantum-readiness.md#the-email-worklist) remains **Legacy**. The control, its grading and the findings' severity in Cloud Security are unchanged.
 
