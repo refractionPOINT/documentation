@@ -292,7 +292,7 @@ projection = ["/enabled", "/version"]
 max_calls = 1
 ```
 
-`effects` lists every operation a `w.intent` names, and `approvals` the step
+`effects` lists every operation a `w.effect` or `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
 duplicates. A field can be a whole list or object, such as `/items`.
@@ -329,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.38.0 or later.
+Workflows needs `limacharlie` 5.39.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.38.0' pytest
+pip install --upgrade 'limacharlie>=5.39.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -459,8 +459,9 @@ When it fails, those three files stay as they were.
     can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
     vendors install, but each call they make to a service fails. Call an
     outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
-    [connection](http.md#the-credential) that the policy grants. The
-    credential stays in the connection, out of your code. A step can't write
+    [connection](http.md#the-credential) that the policy grants, or
+    [call an extension](extensions.md). The
+    credential stays in the connection or a Secret, out of your code. A step can't write
     files either.
     [Python packages in a step](packages.md) lists which packages work, which
     can't reach a service, and which can't be used.

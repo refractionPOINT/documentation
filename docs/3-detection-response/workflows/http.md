@@ -24,12 +24,11 @@ async def main(w, event):
     ticket = await w.read("get_ticket", "ticket",
                           args={"path": "/v2/tickets/{id}", "params": {"id": event["ticket"]}},
                           timeout_s=300)
-    plan = w.intent("comment", "http.send@1", connection="tickets", target=event["ticket"],
-                    args={"method": "POST", "path": "/v2/tickets/{id}/comments",
-                          "params": {"id": event["ticket"]},
-                          "json": {"text": "LimaCharlie isolated the host."}},
-                    operation_key=event["detect_id"])
-    sent = await w.effect("add_comment", plan, timeout_s=300)
+    sent = await w.effect("add_comment", "http.send@1", connection="tickets", target=event["ticket"],
+                          args={"method": "POST", "path": "/v2/tickets/{id}/comments",
+                                "params": {"id": event["ticket"]},
+                                "json": {"text": "LimaCharlie isolated the host."}},
+                          operation_key=event["detect_id"], timeout_s=300)
     return {"before": ticket.get("status", 0), "status": sent.get("status", 0)}
 ```
 
@@ -220,7 +219,10 @@ read, a send can select a member below `/json`. A read takes `/json` whole:
 pick its fields in an activity.
 
 ```python
-job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
+job = await w.effect("submit_file", "http.send@1", connection="sandbox", target=event["sha256"],
+                     args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
+                     operation_key=event["detect_id"], projection=["/json/id", "/status"],
+                     timeout_s=300)
 ```
 
 The step's value then has these members only, in a live run, in a suite and in
