@@ -468,8 +468,9 @@ They follow the products' documentation. Start with a test ticket.
 What you set up:
 
 - The Cases extension and the product's extension: `ext-servicenow` or
-  `ext-halopsa`, with its credentials and its mapping of statuses and
-  severities.
+  `ext-halopsa`, with its credentials and its mapping of case statuses and
+  severities. ServiceNow has a usual mapping. HaloPSA has none: set its
+  `mirror_status_map` and `mirror_priority_map`, and its `default_company`.
 - A Secret with an API key for the workflow, and a second Secret that the
   product sends to prove who calls.
 - A table, a webhook adapter that the product calls, and two D&R rules: one
