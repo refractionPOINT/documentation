@@ -70,5 +70,11 @@ def test_no_start_here_without_featured_pages(tmp_path):
 
 
 def test_points_agents_to_the_website_page_for_agents(tmp_path):
-    text = render("Docs", "https://docs.example.com", "", [], tmp_path)
-    assert "[LimaCharlie for AI agents](https://limacharlie.io/agents.md)" in text
+    (tmp_path / "featured.md").write_text(
+        "---\ndescription: Everything the product does.\nllms_featured: true\n---\n\n# Featured\n",
+        encoding="utf-8",
+    )
+    text = render("Docs", SITE_URL, "", [{"Guides": [{"Featured": "featured.md"}]}], tmp_path)
+    line = "[LimaCharlie for AI agents](https://limacharlie.io/agents.md)"
+    # Near the top: before the featured pages and every nav section.
+    assert text.index(line) < text.index("## Start here") < text.index("## Guides")
