@@ -5,6 +5,30 @@ Release notes for platform announcements, the command line interface and the SDK
 !!! tip "Subscribe"
     Get each release as it ships with the [Platform announcements RSS feed](https://docs.limacharlie.io/10-release-notes/platform.xml) or [CLI RSS feed](https://docs.limacharlie.io/10-release-notes/cli.xml).
 
+## 2027-01-05
+
+### Platform: Output settings that now take effect, and more from quiet sensors
+
+Some output settings could be saved but did nothing. They now work, so an output that has one of them changes what it sends.
+
+#### What changes in your outputs
+
+- **Azure Storage Blob**: an output with a `dir` now writes its files into that folder. Before, it wrote them to the root of the container.
+- **Slack**: an output with a `custom_transform` now shows the result of the transform in the message's attachment. Before, it showed the whole record.
+- **Format options set to `1`**: `is_flat`, `is_prefix_data`, `is_payload_as_string` and `is_no_routing` now accept `1` as well as `true`, and so does `is_force_path_style` for Amazon S3. Before, `1` was ignored.
+
+To keep the output as it was, remove the setting.
+
+#### New Features
+
+- **`NEW_DOCUMENT` on macOS**: Macs now send this event for new documents, scripts and programs, as Windows and Linux do. Expect a few more events from each Mac.
+- **`lc:response` sensors**: `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown` and `logoff` now work on them, and your artifact collection rules apply to them.
+- **`has cve` in D&R rules**: a rule can match when a known vulnerability affects a product at a given version.
+
+See [Common Options](../5-integrations/outputs/stream-structures.md#common-options), [lc:response](../2-sensors-deployment/sensor-tags.md#lcresponse) and [has cve](../8-reference/detection-logic-operators.md#has-cve).
+
+---
+
 ## 2026-12-28
 
 ### Platform: Complete results for LIMIT and for fields inside lists

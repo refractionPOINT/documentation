@@ -146,11 +146,12 @@ When you tag a Windows, macOS or Linux sensor with `lc:response`, the sensor sen
 | --- | --- |
 | The file, memory and operating system commands (such as `file_get`, `dir_list`, `mem_map` and `os_processes`), and the Windows registry commands | Process, network, DNS, file, module and user events |
 | YARA scanning | File Integrity Monitoring and USB device control |
-| Network isolation, and the commands that upgrade, restart or uninstall the sensor | Windows Event Logs, macOS Unified Logs and artifact collection |
-| Mitigations | Endpoint Protection, Application Control and Network Control |
-| | `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown`, `logoff`, `netstat` and `deny_tree` |
+| `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown` and `logoff` | `netstat` and `deny_tree` |
+| Network isolation, and the commands that upgrade, restart or uninstall the sensor | Endpoint Protection, Application Control and Network Control |
+| Mitigations | |
+| The [artifact collection](../5-integrations/extensions/limacharlie/artifact.md) rules of your organization, including those for Windows Event Logs and macOS Unified Logs | |
 
-Because `run` and `put` don't work in this mode, remove the tag first if you need to run a command or a payload on the host.
+`put`, `artifact_get`, `log_get` and payloads started with `run` need an address that the sensor gets shortly after it changes mode. For the first 10 minutes after you add the tag, they can be slow or fail. The sensor retries an upload by itself.
 
 ### Changing the mode of a sensor
 
