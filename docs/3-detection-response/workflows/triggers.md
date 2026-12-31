@@ -270,10 +270,14 @@ one of the reasons in this table. Then the workflow never starts for that
 alert. The rule's organization gets a `workflow_trigger_refused` event with
 that `reason`, and the refusal is in the organization's error list, under
 **Platform Logs > Errors** in the web app or with `limacharlie org errors`,
-which needs `audit.get`. A rule that starts a workflow from a
-`workflow_trigger_refused` event, or from a detection made from one, and
-whose own start is refused this way, gets only the line in the error list, so
-a refusal never leads to another event.
+which needs `audit.get`.
+
+A rule can also start a workflow from a `workflow_trigger_refused` event, or
+from a detection made from one. When that start is refused, for any reason, no
+other event is sent: the refusal is only in the error list. This way a refusal
+doesn't lead to one event after another. The exception is a start that
+[waited too long](#when-a-start-cant-begin-at-once), with `START_TOO_OLD`:
+it still sends one.
 
 Each of our servers sends `workflow_trigger_refused` at most once a minute
 for a rule and reason. An organization whose sensors are spread over several
@@ -282,10 +286,6 @@ because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`,
 `REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for
 a rule and reason in the whole region. A rule that sends a message or opens a
 ticket for each event needs its own `suppression`, as in the example below.
-
-The event is not yet sent in every region: it reaches the remaining ones with
-the next update of the rule engine. Until then, the error list has these
-refusals in every region.
 
 To hear about these, add a rule on the `deployment` stream. This one raises
 at most one detection every 10 minutes for each rule, workflow and reason, so
@@ -508,8 +508,8 @@ Not every detection has a hostname, and not every rule sets
 `detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
 a `$path`, that names a field the detection does not have fails the action:
 the workflow never starts for that alert. The start is refused with
-`inputs_missing`, as a line under **Platform Logs > Errors**, and as a
-`workflow_trigger_refused` event where the region sends it; see
+`inputs_missing`, which you see as a `workflow_trigger_refused` event and as a
+line under **Platform Logs > Errors**; see
 [refused starts](#refused-starts). Give every
 field that can be missing a fallback with `default`:
 
