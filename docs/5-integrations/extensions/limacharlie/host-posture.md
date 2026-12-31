@@ -727,11 +727,11 @@ Each time a host's state for a rule changes, the extension emits an event throug
 
 | Event | When |
 | --- | --- |
-| `config_finding` | A finding opens for a host (one per instance), or an `error` finding opens or changes its reason. |
+| `config_finding` | A finding opens for a host (one per instance), or an `error` finding opens or changes its reason (after a scan in which the evaluator failed, only once the next scan confirms it, see below). |
 | `config_finding_closed` | A finding closes: the host now passes, the rule no longer applies, or the rule was retired. |
 | `config_finding_subject_not_found` | A finding's subject disappeared (for example its configuration file was deleted), so it can no longer be checked. The finding keeps its history and closes later, when a check proves the problem gone. |
 
-**One failed check sends no events.** Sometimes the evaluator itself fails on a host: it times out, crashes or cannot start, and no rule gets an answer. Every rule is then reported as `error` with a reason that starts with `evaluator_`. The errors show in the web app and in the results right away, but the extension holds their events until the host's next scan:
+**When the evaluator fails, events wait for the next scan.** Sometimes the evaluator itself fails on a host: it times out, crashes or cannot start, and no rule gets an answer. Every rule is then reported as `error` with a reason that starts with `evaluator_`. The errors show in the web app and in the results right away, but the extension holds their events until the host's next scan:
 
 - A rule that ends in `error` again sends its `config_finding`, once.
 - A rule that gets an answer sends no event for the error. If the answer is a failure, that failure's event is sent as usual.
