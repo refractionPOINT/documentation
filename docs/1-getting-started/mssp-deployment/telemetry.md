@@ -51,7 +51,7 @@ Add [Sensor Cull](../../5-integrations/extensions/limacharlie/sensor-cull.md) fo
 
 ### Sleeper mode
 
-A sensor tagged `lc:sleeper` stays installed but dormant: it stops collecting telemetry and is billed only for connected time. Sleeper mode needs billing enabled on the organization. Put the tag on an installation key and machines enrolled with it go to sleep within about ten minutes.
+A sensor tagged `lc:sleeper` stays installed but dormant: it stops collecting telemetry and is billed only for connected time, [[price:sleeper]] per sensor per 30 days at list price. Sleeper mode needs billing enabled on the organization. Put the tag on an installation key and machines enrolled with it go to sleep within about ten minutes.
 
 To wake sensors, raise the organization's quota to cover them, then remove the tag in the web app or through the API. Allow up to ten minutes, with no reboot and no change on the host, and check that telemetry is arriving before an incident-response clock starts.
 
@@ -59,7 +59,7 @@ This is how Northwind pre-deploys to every ACME machine during onboarding while 
 
 ### How it is billed
 
-Per endpoint per month, at a flat rate, with all the sensor's telemetry and a year of retention included by default. You do not estimate volume for endpoints. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md).
+[[price:edr]] per endpoint per month at list price, a flat rate with all the sensor's telemetry and a year of retention included by default. You do not estimate volume for endpoints. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md).
 
 ## Logs: adapters
 
@@ -94,7 +94,7 @@ Adapter data is billed on what LimaCharlie receives. Mapping options such as `dr
 
 | Source | Where to filter |
 | --- | --- |
-| Firewalls and appliances | On the device: which facilities and severities it sends over syslog. Threat and deny logs instead of every allowed connection is the usual cut. There is no generic "drop events" filter inside the syslog adapter. |
+| Firewalls and appliances | On the device: which facilities and severities it sends over syslog. Threat and deny logs instead of every allowed connection is the usual cut. When the device can't be changed, the syslog adapter can drop senders (`allowed_sources`, `denied_sources`) or lines (`drop_patterns`) before sending. See [Filtering before data is sent](../../2-sensors-deployment/adapters/types/syslog.md#filtering-before-data-is-sent). |
 | Windows Event Log adapter | XPath queries per channel in `evt_sources`. See [Windows Event Log adapter](../../2-sensors-deployment/adapters/types/windows-event-log.md). |
 | macOS Unified Logging adapter | The `predicate`. See [macOS Unified Logging](../../2-sensors-deployment/adapters/types/mac-unified-logging.md). |
 | Microsoft 365 | The `content_types` list. See [Microsoft 365](../../2-sensors-deployment/adapters/types/microsoft-365.md). |
@@ -108,7 +108,7 @@ The sensor is a security sensor, not a log shipper. Its outbound queue is bounde
 
 ### How it is billed
 
-Per GB that LimaCharlie receives, counted once at ingestion, with a year of retention included by default. A few third-party sources are billed on a plan of their own instead; the [pricing page](https://limacharlie.io/pricing) has the details. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md) and the [billing FAQ](../../8-reference/faq/billing.md).
+[[price:telemetry]] per GB that LimaCharlie receives (list price), counted once at ingestion, with a year of retention included by default. A few third-party sources are billed on a plan of their own instead; the [pricing page](https://limacharlie.io/pricing) has the details. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md) and the [billing FAQ](../../8-reference/faq/billing.md).
 
 ## Identity and SaaS
 
@@ -118,7 +118,7 @@ Connect these first after endpoints. They need nothing at the customer and are h
 - [Okta](../../2-sensors-deployment/adapters/types/okta.md), Duo, 1Password, Bitwarden.
 - Google Workspace and Gmail.
 - AWS CloudTrail and GuardDuty, Azure Event Hub and Monitor, GCP Pub/Sub.
-- Third-party EDR and EPP consoles (CrowdStrike, Defender, SentinelOne and others), when the customer keeps one.
+- Third-party EDR and EPP consoles (CrowdStrike, Defender, SentinelOne and others), when the customer keeps one. See [Use LimaCharlie With an Existing EDR](../../2-sensors-deployment/adapters/bring-your-own-edr.md).
 
 The full list is in [Adapters](../../2-sensors-deployment/adapters/index.md). For Globex, Northwind connects Okta and CloudTrail among the first sources. For Initech, Google Workspace.
 
@@ -140,13 +140,13 @@ Output credentials go in the `secret` hive and the output refers to them as `hiv
 
 ### How it is billed
 
-Outputs bill on egress, at cost. Outputs that use a GCP mechanism (`gcs`, `pubsub`, `bigquery`) with a destination in the same region as the LimaCharlie datacenter are not charged. The [Output billing](../../5-integrations/outputs/billing.md) page lists the region for each datacenter. Filtering in an output does not reduce what was ingested. Filtering at the source does.
+Outputs bill on egress, at cost: [[price:outputs]] per GB sent at list price. Outputs that use a GCP mechanism (`gcs`, `pubsub`, `bigquery`) with a destination in the same region as the LimaCharlie datacenter are not charged. The [Output billing](../../5-integrations/outputs/billing.md) page lists the region for each datacenter. Filtering in an output does not reduce what was ingested. Filtering at the source does.
 
 Set [Usage Alerts](../../5-integrations/extensions/limacharlie/usage-alerts.md) on every tenant for output volume, so a runaway output shows up as a detection once it crosses your threshold. Usage Alerts do not watch ingestion. For that, have a scheduled job read each tenant's usage with `limacharlie org stats` and alert when ingestion jumps. The stats are totals per day and product for the whole organization, so they show that volume rose, not which device sent it. Then look at the event volume of the tenant's adapter sensors to find the source.
 
 ## Retention and search
 
-With Insight on, every event from sensors and adapters is kept for one year by default and searchable with [LCQL](../../4-data-queries/index.md) in the Query Console, the CLI and the API. Searches are billed by the number of events evaluated, and the console shows an estimate before you run one (see [Query Console](../../4-data-queries/query-console-ui.md)). Narrow searches by sensor selector and event type to keep them fast and cheap. See [Query limits and performance](../../4-data-queries/query-limits-and-performance.md).
+With Insight on, every event from sensors and adapters is kept for one year by default and searchable with [LCQL](../../4-data-queries/index.md) in the Query Console, the CLI and the API. Searches are billed by the number of events evaluated ([[price:replay]] per million at list price), and the console shows an estimate before you run one (see [Query Console](../../4-data-queries/query-console-ui.md)). Narrow searches by sensor selector and event type to keep them fast and cheap. See [Query limits and performance](../../4-data-queries/query-limits-and-performance.md).
 
 For anything past one year, either raise the organization's [retention](../../7-administration/extended-retention.md) to 18, 24 or 36 months, or use the bucket from step 1 above as the archive. Artifacts and product data such as cases have their own retention settings.
 

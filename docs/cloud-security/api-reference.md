@@ -43,7 +43,7 @@ Shared behaviors:
 
 | Route | Returns |
 |---|---|
-| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `rule_id[]` (exact detector rule ids, [below](#filtering-by-rule)), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
+| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `rule_id[]` (exact detector rule ids, [below](#filtering-by-rule)), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `resource_type[]`, `image_urn[]`, `cause`, `fix_state[]` (`fix_available` \| `no_fix` \| `unknown`), `exploit_band[]` (`kev_overdue` \| `kev_due` \| `exploit_likely` \| `exploit_probable` \| `elevated` \| `baseline` \| `none`), `grain[]` (`package` \| `cve` \| `other`; without it, the list leaves out the per-CVE findings that a package finding already covers, so pass `grain=cve` to get every per-CVE finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
 | `GET /findings/facets` | `{facets}` — cross-filtered facet counts under the same selectors (including `rule_id`), including an `sla` dimension counting each state. |
 | `GET /findings/rule-counts` | `{rules, framework, controls}` — how many findings each rule holds, per status, in one call. See [Counting findings per rule](#counting-findings-per-rule). |
 | `GET /findings/classes` | `{classes}` — the canonical `finding_class` enum, for building selectors. |
@@ -56,7 +56,9 @@ Shared behaviors:
 | `GET /ciem/identities` | `{principals, next_cursor}` — the same per-principal effective-access rows `public-access` carries, but server-filtered and keyset-paginated instead of a top-N. Takes the same selectors as `/ciem/facets`, so the rail's counts always describe the population in the list. Ranked by risk score by default, so a walk that spans a projector rebuild can move a row across the cursor — use it for browsing, and `/inventory` with `type=Identity` and the default `urn` sort for an exact export. |
 | `GET /ciem/identity?urn=` | `{identity}` for one principal URN, or `{"identity": null}` when the URN is unknown. `identity` is one rollup row, the same shape a `/ciem/identities` row carries, for any identity and not only the ranked top-N. It holds counts (`grant_count`, `privileged_count`, `resource_count`, `sensitive_target_count`, defined [below](#identity-rollup-counts)) and posture facets such as `risk_score` and `can_escalate`. It does **not** list the grants themselves. To list them, see [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /code/repos`, `/code/status`, `/code/capabilities`, `/code/fixes`, `/code/sbom?repo=`, `/code/images`, `/code/image-repos` | Code Security reads: repositories, run status, GitHub capabilities, the dependency fix queue, SBOM links and container images. See [Code Security API routes](code-security/reference.md#api-routes). |
-| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_unscoped` (drop the account scoping and walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. Relationship types such as `HasPermission`, `IsMemberOf` and `CanAssume` are also valid `type` values. `source_urn` matches a relationship row's source exactly: with `type=HasPermission`, only the grants that identity holds. It requires `type` to be `HasPermission`, `IsMemberOf` or `HasAppAccess`; anything else returns HTTP 400 with an `error` starting `invalid_selector:`. See [Listing an identity's grants](#listing-an-identitys-grants). |
+| `GET /code/protection` | `{product, enabled, current_protected_count}` — whether Code Security is enabled for the organization, and how many repositories it protects now. |
+| `GET /azure/scope-hierarchy` | `{edges, traversable}` — which Azure scope contains which (tenant, management group, subscription, resource group, resource), as `parent_urn` and `child_urn` pairs. `traversable` is always `false`: containment explains inherited access and is not a path in graph queries. |
+| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_empty` (`true` selects only resources with no cloud account; `account_unscoped` is its deprecated alias; leave out every account selector to walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. Relationship types such as `HasPermission`, `IsMemberOf` and `CanAssume` are also valid `type` values. `source_urn` matches a relationship row's source exactly: with `type=HasPermission`, only the grants that identity holds. It requires `type` to be `HasPermission`, `IsMemberOf` or `HasAppAccess`; anything else returns HTTP 400 with an `error` starting `invalid_selector:`. See [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /inventory/facets` | Inventory facet counts by type/account/region. |
 | `GET /data-security/facets` | `{facets}` — DSPM data-store rollup. |
 | `GET /data-security/stores` | `{stores, next_cursor}` — the filtered, paginated data-store list, under the same selectors as `data-security/facets`: `provider`, `account`, `region`, `store_kind`, `tier`, and the tri-state `sensitivity` / `exposure`. Served from the materialized graph, so the list stays exact at any estate size. |
@@ -70,10 +72,14 @@ Shared behaviors:
 | `GET /compliance` | `{report}` — per-control assessment. Params: `framework` (default `cis-gcp`) or `assignment` (overrides `framework`). |
 | `GET /compliance/frameworks` | `{frameworks}` — id, name, version, control counts. |
 | `GET /compliance/assignments` | `{assignments}` — scoped assignments with per-assignment scores. |
+| `GET /compliance/runs` | `{runs}` — saved assessment runs, newest first. Params: `framework` (default `cis-gcp`), `assignment`, `limit` (default 50; a value over 200 is ignored). The framework is not taken from the assignment, so send both. With `run_id`: `{run, controls}`, one run with its control results. To create a run, send `POST /compliance/v2` with `framework` or `assignment`, and an optional `run_id` that makes a retry safe (requires `cloudsec.set`). |
+| `GET /compliance/export?run_id=` | `{format, filename, content}` — one saved run as a file. `format` is `json` (default), `csv` or `pdf`, and `content` is base64. |
+| `GET /compliance/events` | `{events}` — changes in control results between saved runs. Params: `assignment`, `days` (default 90), `limit` (default 200; a value over 1000 is ignored). |
+| `GET /compliance/attestations` | `{attestations}`: every attestation revision. Params: `framework` (default `cis-gcp`), `assignment`. Write a revision with `POST` on the same route (requires `cloudsec.set`). Attestations count in saved runs, not in `GET /compliance`. See [Attest a manual control](compliance.md#attest-a-manual-control) for the body. |
 | `GET /overview` | Composed risk overview in one round-trip: `score`, `severity_counts`, `open_count`, `reachable_open`, `reachable_criticals`, `top_paths`, `coverage`, `trend`, `recent_changes`, the per-tenant `usage` metering block, and `top_issue` when there is one. Also carries `estate_shape` (`cloud` \| `identity` \| `hybrid`) and, for an identity or hybrid estate, an `identity_summary` posture headline — both best-effort and omitted on a read failure. Param: `trend_days` (default 30). |
 | `GET /changes` | `{changes}` — created/closed feed, newest first. Param: `limit` (default 50, clamped to 1000). |
 | `GET /risk-trend` | `{trend}` — score history, oldest first. Param: `trend_days`. |
-| `GET /scan-status` | Collection run state. With `provider` set: `{status}` for that provider — ids are lowercase and the lookup is case-sensitive, so an unknown or miscased id reads as never-scanned. With `provider` omitted: `{coverage, workload, status}` — per-provider run state for every connected cloud provider, `status` as the first cloud provider's state for backward compatibility, and a reserved `workload` section. There is no default provider. |
+| `GET /scan-status` | Collection run state. With `provider` set: `{status}` for that provider — ids are lowercase and the lookup is case-sensitive, so an unknown or miscased id reads as never-scanned. With `provider` omitted: `{coverage, connections, code, workload, status}`. `coverage` is the run state per provider type. `connections` is the run state of each connection, with its record name in `record`; a connection can be missing from it, in which case use `coverage`. `code` holds the Code Security runs, `status` is the first cloud provider's state for backward compatibility, and `workload` is a reserved section. There is no default provider. |
 | `GET /resolve/sensors?sid=…` | `{resolved, unresolved}` — sensor → cloud asset, bulk via repeated `sid` (server cap 500/request; keep URLs under ~8KB — the CLI/SDK chunks automatically). |
 | `GET /resolve/assets?urn=…` | `{resolved, unresolved}` — cloud asset → sensors, bulk via repeated `urn` (same caps and chunking). |
 | `GET /caasm/assets` | `{resources, next_cursor}` — the merged third-party asset inventory. Params: `q`, `kind[]`, `source[]` (which observing tool reported the asset), the four repeatable device-posture filters `posture_encryption`, `posture_screen_lock`, `posture_compromised`, `posture_managed`, `sort` (`urn` default, or `last_seen`), paging. Pass an **empty** value to a posture filter to select the assets no source reported that fact for — unreported is not the same as compliant. Also carries `served_from` / `data_as_of` when the page came from the materialized merged view. |
@@ -272,7 +278,7 @@ ingest writes require `cloudsec.set`; Code Security AutoFix instead requires
 | `/code/scan`, `/code/autofix`, `/code/ingest`, `/code/pr_check` | Code Security writes: rescan a repository, open an AutoFix pull request, push scan results, check a pull request. See [Code Security API routes](code-security/reference.md#api-routes). | Rescan, AutoFix and pull-request checks are queued and answer `accepted`; the work runs afterwards. Ingest answers with what was recorded and `notes`. |
 | `/code/webhook` | `{connection, url, secret}` — point a GitHub connection's App webhook at this organization's `github-code-webhook-<connection>` adapter. `url` must be this organization's own hook URL, and the App must already have an active webhook (`webhook_not_active` otherwise). See [the webhook API](code-security/pull-requests.md#the-webhook-api) for the rules and refusal reasons. | The connection's re-checked webhook status: `{state, reason, missing_events, detail}`. |
 | `/providers/test` | `{provider: <cloudsec_provider record>}` — credential inline (ephemeral, never stored) or a `hive://secret/<name>` reference. | `{supported, report: {provider, ok, checks: [{id, name, required, ok, detail}]}}`. A provider type with no preflight implemented answers `{supported: false, report: null}` rather than an error — treat it as "cannot verify", not "credential bad". |
-| `/providers/m365/certificate` | `{connection, client_id?, replace?}`. Generates the certificate a Microsoft Entra / Microsoft 365 connection authenticates with (see [certificate mode](provider-setup/entra.md#certificate-mode-recommended)). Also requires `secret.set`: the key pair is written to the organization's secret store as `cloudsec-m365-<connection>`. A repeat call returns the existing certificate unless `replace` is `true`. | `{created, secret_name, credentials, common_name, certificate, certificate_pem, thumbprint, thumbprint_sha256, not_before, not_after}`. `certificate` is the base64 DER `.cer` to upload; the private key is never returned. |
+| `/providers/m365/certificate` | `{connection, client_id?, replace?, audit_name?}`. Generates the certificate a Microsoft Entra / Microsoft 365 connection authenticates with (see [certificate mode](provider-setup/entra.md#certificate-mode-recommended)). Also requires `secret.set`: the key pair is written to the organization's secret store as `cloudsec-m365-<connection>`. A repeat call returns the existing certificate unless `replace` is `true`. The optional `audit_name` (same rules as [`entra_audit_name`](provider-setup/entra.md#name-shown-in-your-audit-logs)) sets the new certificate's name; it does not rename an existing one. | `{created, secret_name, credentials, common_name, certificate, certificate_pem, thumbprint, thumbprint_sha256, not_before, not_after}`. `certificate` is the base64 DER `.cer` to upload; the private key is never returned. |
 
 Example — disposition a finding:
 
@@ -312,7 +318,7 @@ carry the same shape) — key fields:
 | Field | Meaning |
 |---|---|
 | `finding_id`, `fingerprint` | Stable identity of the condition (`fnd_` + fingerprint prefix). |
-| `rule_id`, `finding_class`, `classification` | What detected it and its class. The canonical enum is `toxic_combination`, `public_exposure`, `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`, `malware`, `secret`, `scan_finding`, `coverage_gap`, `workload_coverage_gap`, `vuln_coverage_gap`, `authz_coverage_gap`, `device_posture`, `code_weakness`, `license_risk`, `eol_runtime`, `iac_drift`, `operational` (`scan_finding` is reserved for a capability not yet enabled). See [Findings & Triage](findings.md#the-worklist) for what each class means. |
+| `rule_id`, `finding_class`, `classification` | What detected it and its class. The canonical enum is `toxic_combination`, `public_exposure`, `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`, `malware`, `secret`, `scan_finding`, `coverage_gap`, `workload_coverage_gap`, `vuln_coverage_gap`, `authz_coverage_gap`, `device_posture`, `host_config`, `code_weakness`, `license_risk`, `eol_runtime`, `iac_drift`, `operational` (`scan_finding` is reserved for a capability not yet enabled). See [Findings & Triage](findings.md#the-worklist) for what each class means. |
 | `severity`, `lc_risk`, `risk_breakdown` | `CRITICAL`–`INFO`, the 0–1000 composite, and its explanation. |
 | `title`, `resource_urn`, `resource_name`, `resource_type`, `account`, `region` | The affected resource. |
 | `related_urns`, `path`, `path_kind` | Related resources; the hop list for path findings and the kind of path it represents. |
@@ -336,9 +342,11 @@ The platform emits lifecycle events into the organization's event stream. With
 no [`emission` policy](configuration.md#emission-the-event-feed) record, finding
 events are **on** and resource + operational events are **off** — an org gets
 the finding feed without configuring anything, and opts in to the noisier
-families. The policy also takes a `severity_floor` that drops finding events
-below a given severity (the created/updated/closed feed only — the first-sync
-summary still counts the whole estate).
+families. The policy also takes a `severity_floor` that drops
+`cloud_finding.created` and `.updated` events below a given severity (`.closed`
+is always sent, and the first-sync summary still counts the whole estate). Without one, some organizations with
+a very large number of container image findings get single events for critical and
+high image findings only; see the [table](configuration.md#emission-the-event-feed).
 
 **Detection-truth lifecycle** (from the projector):
 
@@ -347,7 +355,9 @@ summary still counts the whole estate).
 - `cloud_finding.updated` — an open finding materially changed (severity
   flip, vuln set). Payload `{finding_id, fingerprint, finding_class,
   changed, old_severity, new_severity, finding}`.
-- `cloud_finding.closed` — `{finding_id, fingerprint, finding_class}`.
+- `cloud_finding.closed` — `{finding_id, fingerprint, finding_class,
+  closed_reason?}`. `closed_reason` is present when the finding closed for
+  another reason than a fix, for example `below_severity_floor`.
 - `cloud_finding.still_open` — re-asserted at most once a day for open
   findings with a linked ticket (the case-sync verb); the payload carries the
   `ticket` alongside the identity fields.
@@ -380,9 +390,11 @@ actually fixed.
 
 **Summary & inventory:**
 
-- `cloudsec.sync_completed` — emitted once on the first-ever (or rebuilt)
-  projection in place of a per-finding `created` flood; payload
-  `{total, by_class, by_severity}`.
+- `cloudsec.sync_completed` — emitted once, in place of a per-finding
+  `created` flood, for the findings of an organization's first sync (or a
+  rebuild); payload `{total, by_class, by_severity}`. Not emitted when there
+  are no findings. The first finding of an organization that was already synced
+  and clean is a `cloud_finding.created`.
 - `cloud_resource.created`, `cloud_resource.updated`,
   `cloud_resource.deleted` — inventory change events (off by default).
 

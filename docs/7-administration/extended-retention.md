@@ -28,7 +28,7 @@ Data from a deleted sensor stays searchable until it ages out. Whether a search 
 
 ## Pricing
 
-Extended retention needs a paid plan. It is billed per GB-month of data kept beyond the first 12 months. LimaCharlie measures the amount of extended data every day, rounded up to the next whole GB, and bills each GB kept for a day at 1/30 of the GB-month rate. Your monthly invoice shows the total of those GB-days. Data inside the first 12 months costs nothing extra, as before. See the [pricing page](https://limacharlie.io/pricing) for the current rate.
+Extended retention needs a paid plan. It is billed at [[price:retention_extended]] per GB-month of data kept beyond the first 12 months. LimaCharlie measures the amount of extended data every day, rounded up to the next whole GB, and bills each GB kept for a day at 1/30 of the GB-month rate. Your monthly invoice shows the total of those GB-days. Data inside the first 12 months costs nothing extra, as before. That is the standard list price; the [Pricing API](billing/pricing-api.md) returns the `retention_extended` price that applies to you.
 
 After you extend retention, charges build gradually as more eligible data passes 12 months of age and counts toward the daily billed amount.
 
@@ -87,17 +87,17 @@ GET /v1/orgs/{oid}/retention?include_estimate=true
 | Field within `usage_estimate` | Type | Meaning |
 | --- | --- | --- |
 | `as_of` | String | RFC 3339 timestamp for the storage footprint measurement. |
-| `live_bytes` | Integer | Estimated live bytes across the organization's Insight buckets at `as_of`. |
-| `monthly` | Array of objects | Up to 12 UTC calendar months, oldest first. Months without Monitoring samples are omitted. |
+| `live_bytes` | Integer | Estimated bytes of data the organization keeps in LimaCharlie at `as_of`. |
+| `monthly` | Array of objects | Up to 12 UTC calendar months, oldest first. Months with no measurements are omitted. |
 | `monthly[].month` | String | Calendar month in `YYYY-MM` format. |
 | `monthly[].upload_bytes_estimate` | Integer | Estimated bytes uploaded successfully during that month's covered period. |
-| `monthly[].partial` | Boolean | `true` for the current month or when some daily samples are missing. |
+| `monthly[].partial` | Boolean | `true` for the current month or when some daily measurements are missing. |
 
-The estimate covers the original Insight bucket and its migration bucket, when present, including artifacts and other live objects. It excludes backup buckets and soft-deleted objects. If migration leaves live copies in both buckets, both copies can contribute to the footprint until the extra copy is removed. LimaCharlie caches Cloud Monitoring samples, and recent changes can take time to appear. The `as_of` timestamp applies to the storage footprint. If the estimate is unavailable, the API still returns the retention status and omits `usage_estimate`.
+The estimate covers all the data the organization keeps, including artifacts. It can briefly read higher than the data you keep while LimaCharlie does internal storage maintenance. Measurements are cached, so recent changes can take time to appear. The `as_of` timestamp applies to the storage footprint. If the estimate is unavailable, the API still returns the retention status and omits `usage_estimate`.
 
-For a month with `partial: true`, the upload estimate sums the daily samples available so far. A missing sample can mean a day with no reported upload traffic or a gap in reporting. A month with no samples is omitted, and `monthly` can be empty. Use complete months when comparing upload volumes, and account for gaps when interpreting partial months.
+For a month with `partial: true`, the upload estimate sums the daily measurements available so far. A missing measurement can mean a day with no reported upload traffic or a gap in reporting. A month with no measurements is omitted, and `monthly` can be empty. Use complete months when comparing upload volumes, and account for gaps when interpreting partial months.
 
-Monthly upload bytes estimate successful upload traffic across both buckets and exclude Cloud Storage copy and rewrite operations. Bucket size also changes when data is deleted or expires. Use the monthly history to see whether your upload volume has grown and to budget for longer retention. Both estimates include artifacts and data within the first year. Extended-retention billing uses a separate daily measurement of eligible data kept past 12 months, reported in `extended_bytes`. Charges build as eligible data passes the one-year mark.
+Monthly upload bytes estimate the new data stored for the organization each month. Internal storage maintenance does not count as upload. The total stored also changes when data is deleted or expires. Use the monthly history to see whether your upload volume has grown and to budget for longer retention. Both estimates include artifacts and data within the first year. Extended-retention billing uses a separate daily measurement of eligible data kept past 12 months, reported in `extended_bytes`. Charges build as eligible data passes the one-year mark.
 
 ### CLI
 
@@ -135,4 +135,5 @@ A config that does not mention `retention_months` leaves the current value alone
 - [Billing options](billing/options.md)
 - [Estimating data ingestion](billing/data-estimation.md)
 - [Query limits and performance](../4-data-queries/query-limits-and-performance.md)
+- [How to keep a year of security logs searchable](../4-data-queries/keep-a-year-of-security-logs-searchable.md)
 - [Permissions](../8-reference/permissions.md)

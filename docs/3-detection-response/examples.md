@@ -6,6 +6,14 @@ The following are sample detection and response rules can help you get started i
 
 Before listing examples, it's worth mentioning [uncoder.io](https://uncoder.io/) by [SOC Prime](https://socprime.com/) is a great resource for learning by analogy. If you're already familiar with another platform for rules or search queries (Sigma, Splunk, Kibana, etc.) you can use uncoder to translate to LimaCharlie's D&R rules.
 
+To convert many rules at once, use the CLI. It reads a local folder (`--input-dir`) or a GitHub repository (`--github`) and translates each rule with AI. This needs the `dr.set` permission. To write the results to files without saving anything to your organization:
+
+```bash
+limacharlie dr convert-rules --input-dir ./my-rules --dry-run --output-dir ./converted
+```
+
+Without `--dry-run`, the converted rules are also saved to your organization as disabled D&R rules. Review and [replay](../5-integrations/services/replay.md) each one before you enable it.
+
 Looking for more?
 
 Check out this video that shows you the power of leveraging community resources with LimaCharlie
@@ -84,13 +92,12 @@ rules:
   - op: is public address
     path: event/NETWORK_ACTIVITY/SOURCE/IP_ADDRESS
 
- # Response
+# Response
 - action: report
-  name: >-
-    SSH from EXTERNAL IP - {{ index (index .event.NETWORK_ACTIVITY 0) "SOURCE" "IP_ADDRESS" }}
+  name: SSH from EXTERNAL IP
 ```
 
-The `report` uses [Go Templates](../4-data-queries/template-strings.md) to include the offending IP address in the detection name.
+The rule matches when any connection in the event has a public source address. The detection contains the whole event and does not mark the connection that matched, so look for the public source addresses in its `NETWORK_ACTIVITY` list.
 
 ### RDP from External IP Address
 
@@ -107,19 +114,25 @@ rules:
   - op: contains
     path: event/COMMAND_LINE
     value: TermService
-  - op: is
-    path: event/NETWORK_ACTIVITY/DESTINATION/PORT
-    value: 3389
-  - op: is public address
-    path: event/NETWORK_ACTIVITY/SOURCE/IP_ADDRESS
+  - op: scope
+    path: event/NETWORK_ACTIVITY/
+    rule:
+      op: and
+      rules:
+        - op: is
+          path: event/DESTINATION/PORT
+          value: 3389
+        - op: is public address
+          path: event/SOURCE/IP_ADDRESS
 
 # Response
 - action: report
-  name: >-
-    RDP from EXTERNAL IP - {{ index (index .event.NETWORK_ACTIVITY 0) "SOURCE" "IP_ADDRESS" }}
+  name: RDP from EXTERNAL IP
 ```
 
-The `report` uses [Go Templates](../4-data-queries/template-strings.md) to include the offending IP address in the detection name.
+The [`scope`](../8-reference/detection-logic-operators.md#scope) operator applies the port and address conditions to the same connection. Without it, an event with an internal RDP connection and an unrelated connection from a public address would also match.
+
+As in the SSH example, the detection contains the whole event. Look in its `NETWORK_ACTIVITY` list for the connections to port 3389 from a public address.
 
 ### Suspicious Windows Executable Names
 
@@ -129,7 +142,7 @@ event: CODE_IDENTITY
 op: matches
 path: event/FILE_PATH
 case sensitive: false
-re: .*((\\.txt)|(\\.doc.?)|(\\.ppt.?)|(\\.xls.?)|(\\.zip)|(\\.rar)|(\\.rtf)|(\\.jpg)|(\\.gif)|(\\.pdf)|(\\.wmi)|(\\.avi)|( {5}.*))\\.exe
+re: .*((\.txt)|(\.doc.?)|(\.ppt.?)|(\.xls.?)|(\.zip)|(\.rar)|(\.rtf)|(\.jpg)|(\.gif)|(\.pdf)|(\.wmi)|(\.avi)|( {5}.*))\.exe
 
 # Response
 - action: report
@@ -409,8 +422,6 @@ name: windows
 # Response
 - action: re-enroll
 ```
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 ---
 

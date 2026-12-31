@@ -186,7 +186,9 @@ the console's billing page. With Cloud Security subscribed:
 
 - the user, resource, connection and single-scope limits no longer apply
 - paused connections resume automatically, within about 15 minutes
-- usage is billed as described in
+- Cloud Security is billed at [[price:cloud_security]] per organization per
+  month at list price, and Code Security at [[price:code_security]] per
+  protected repository per month, as described in
   [security product billing](../7-administration/billing/security-products.md)
 
 Lowering the quota back to 2 or less returns the organization to the free tier,

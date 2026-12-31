@@ -20,6 +20,25 @@ When running the installer from the command line, you can pass the following arg
 
 For the complete list of options, environment variables, and local files, see the [Agent CLI & Environment Reference](../cli-reference.md).
 
+## Install Script
+
+One command in a Terminal downloads and installs the sensor. The script uses the universal build, which works on Intel and Apple silicon, so it replaces the download and command-line steps of the [Installation Flow](#installation-flow) below:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://downloads.limacharlie.io/sensor/posix/install | sudo sh -s -- --install "YOUR_INSTALLATION_KEY"
+```
+
+You still have to approve the system extension, the network filter and Full Disk Access as described below, unless an [MDM profile](mdm-profiles.md) approves them.
+
+The script must run as root. It accepts these options:
+
+| Option | Description |
+|--------|-------------|
+| `--install [KEY]` | Install the sensor. Without a key on the command line, the script reads it from the `LC_INSTALLATION_KEY` environment variable, then from a file named `lc_installation_key.txt` in the current directory. |
+| `--upgrade` | Replace the installed service with the latest version. See [Service Upgrades](../service-upgrades.md). |
+| `--uninstall` | Remove the service and the sensor's identity files. |
+| `--version VERSION` | Use a specific sensor version instead of the latest one, for example `--install "YOUR_INSTALLATION_KEY" --version 5.6.1`. |
+
 ## Installation Flow
 
 1. Download the Sensor installer file. Installer for: [Intel Mac](https://downloads.limacharlie.io/sensor/mac/64) -or- [Apple Silicon Mac](https://downloads.limacharlie.io/sensor/mac/arm64).
@@ -107,11 +126,11 @@ To uninstall the sensor:
 
 1. Run the installer via the command line. You'll pass the argument -c
 
-> sudo ./hcp\_osx\_x64\_release\_4.23.0 -c
+> sudo ./lc\_sensor -c
 
 ![Uninstall progress](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/1-Uninstall_Progress.png)
 
-1. You will be prompted for credentials to modify system extensions. Enteryour password and press OK.
+1. You will be prompted for credentials to modify system extensions. Enter your password and press OK.
 
 ![Uninstall permissions](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/2-Uninstaller_Permissions.png)
 

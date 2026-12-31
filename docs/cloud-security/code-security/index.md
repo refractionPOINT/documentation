@@ -2,7 +2,7 @@
 
 Code Security is generally available through the **Cloud Security** extension.
 **Subscribing to the extension is the purchase**. Paid Code Security usage costs
-**$0.80 per protected repository per month**, billed daily at **$0.80/30 per
+**[[price:code_security]] per protected repository per month**, billed daily at **[[price:code_security]]/30 per
 repository-day** on that day's protected-repository count, plus the existing
 Cloud Security base fee. See [security product billing](../../7-administration/billing/security-products.md);
 the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current price for your organization.
@@ -13,8 +13,9 @@ triage a leaked credential or a vulnerable dependency the same way you triage a
 public bucket, and the same automation events fire.
 
 It works with **GitHub**, **GitLab.com** and **Bitbucket Cloud**. On GitHub it
-can also rescan on every push, check pull requests before they merge, and open
-pull requests that upgrade vulnerable dependencies.
+can also rescan on every push and check pull requests before they merge. Pull
+requests that upgrade vulnerable dependencies ([AutoFix](autofix.md)) are not
+available yet.
 
 !!! tip "Ready to start?"
     [Get started](getting-started.md) takes about ten minutes on GitHub: the
@@ -86,7 +87,8 @@ see [AI data handling](data-handling.md#ai).
 
 ## Where to find it
 
-In the console, open **Cloud Security → Code security**. It has four tabs:
+In the console, open **Code Security → Overview**. The page appears in the menu
+once a provider is connected. It has four tabs:
 
 | Tab | What it shows |
 |---|---|
@@ -109,7 +111,7 @@ source** filters narrow the list.
 - [Scan policy](policy.md): which repositories are scanned, which engines run and how often.
 - [Code rules](code-rules.md): the static-analysis rules scans run, LimaCharlie's defaults and your own.
 - [Pull-request checks and push rescans](pull-requests.md): scan every push and gate merges on GitHub.
-- [AutoFix pull requests](autofix.md): let LimaCharlie open dependency upgrade pull requests.
+- [AutoFix pull requests](autofix.md): let LimaCharlie open dependency upgrade pull requests. Not available yet.
 - [Bring your own scanner](bring-your-own-scanner.md): scan in your own CI, or push SARIF and CycloneDX results.
 - [What Code Security guarantees](guarantees.md): the rules behind `verified`, image lineage, runtime evidence and remediation.
 - [Configure evidence, lineage and remediation](containment-setup.md): permissions, connections, pull-request disclosure, remediation runs and playbooks.

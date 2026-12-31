@@ -114,7 +114,7 @@ Note that in the mapping above, we make the following changes:
 After creating the webhook, you'll need to retrieve the webhook URL from the [Get Org URLs](https://api.limacharlie.io/static/swagger/#/Org/get_orgs__oid___urls) API call. You'll need the following information to complete the Webhook URL:
 
 - Organization ID
-- Webhook name (from the config)
+- Webhook name (the name, or key, you gave the `cloud_sensor` record, not the `hostname`)
 - Secret (from the config)
 
 Let's assume the returned domain looks like `9157798c50af372c.hook.limacharlie.io`, the format of the URL would be:

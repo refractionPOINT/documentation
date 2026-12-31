@@ -69,6 +69,62 @@ A few types need care:
 - **Installation keys.** The name of each key in the file is its description in the organization, and how a later pull finds it again.
 - **Outputs and organization values.** An export writes them as stored. A credential typed into an output, or an API key stored as an organization value, is written to the repository in clear text. Use `hive://secret/<name>` references in outputs and leave `export_org_values` off.
 
+## Workflows
+
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records, so Git Sync deploys them like any other hive. Turn on the hives you
+keep in Git: `workflow` (drafts naming a package and its profiles),
+`workflow_policy` (grants and live controls), `workflow_table`,
+`workflow_connection` and `workflow_library`. All default to off, in both
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
+
+**Writing an enabled `workflow_policy` activates the workflow.** No other
+call is needed. Publish the package to each organization before the pull
+that writes its records: a policy whose package the organization does not
+hold is refused with `PACKAGE_NOT_SUBMITTED`, and the organization keeps its
+current release. A refused record ends the pull as `apply_failed` with
+`status: partial`, listing the record with its `reason_code`, `field` and
+message, and the records held back because they depend on it. See
+[Records the platform refuses](#records-the-platform-refuses).
+
+A pull writes children before parents, so one push can carry a new child
+workflow and its parent. A pause or an
+[`approvers` list](../../../3-detection-response/workflows/requests.md#choose-who-may-approve)
+set by hand with `limacharlie workflow policy update` or in the console lasts
+only until the next pull writes the policy from Git again. Without the list,
+everybody with `workflow.approve` may decide approvals again, so keep
+`approvers` in the policy file in Git. An emergency stop and a revocation are not records, so
+a pull leaves them in force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
+
+Give repository writers `workflow_policy` access only if they should be able
+to grant what a policy grants. For a fleet layout, rendering in CI and
+rollback, see [Multiple organizations](../../../3-detection-response/workflows/multi-org.md).
+
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
+
+The platform accepts a D&R rule that starts a workflow that does not exist,
+because the workflow may come later. Such a rule starts nothing. When the
+`workflow` hive is synced, Git Sync checks each rule it synced that starts a
+workflow in the same organization. It warns when that workflow does not
+exist, has no policy, or has a policy whose `dr_rules` does not list the
+rule. It also warns when an emergency stop keeps a workflow it synced from
+running, and gives the stop ID to lift. The warnings, at most 20, are in the
+reply to the sync and in its `apply` event, as `warnings`. They do not fail
+the sync.
+
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
+
 ## Repository structure
 
 A pull needs this file for each organization:
@@ -279,14 +335,14 @@ A pull or push you run by hand returns its outcome to you: a toast in the web ap
 
 | Event | Sent when | Fields |
 | --- | --- | --- |
-| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged` |
-| `export` | A push succeeded. | `status`, `oid`, `options` |
+| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged`; when there are any, also `warnings` and `ignored_legacy_sections` (older sections that the pull ignored, such as `exfil`) |
+| `export` | A push succeeded. | `status`, `oid`, `options`; when there are any, also `unserved_hives` (selected hives that the organization's region does not have, so they were not exported) |
 | `apply_failed` | A pull failed, or applied only part of the repository. | `status`, `oid`, `stage`, `error`, `branch`, `options`; when partial, also `changed`, `unchanged`, `refused`, `skipped`, `refused_count`, `skipped_count` |
 | `export_failed` | A push failed. | `status`, `oid`, `stage`, `error`, `branch`, `options` |
 
 `status` is `ok` on `apply` and `export`, `failed` on a failure, and `partial` on an `apply_failed` whose pull applied every record it could but not all of them (see [Records the platform refuses](#records-the-platform-refuses)).
 
-An `apply` event has two lists. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
+An `apply` event has two lists of records. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
 
 A failure event carries the same error text a caller would get, plus where the run failed. It never contains the SSH key. `error` is the message, and `stage` is one of:
 
@@ -307,6 +363,7 @@ For example, a pull whose `index.yaml` includes a file that does not exist recor
 ```json
 {
   "event": "apply_failed",
+  "status": "failed",
   "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
   "stage": "sync",
   "error": "failed to apply configuration: file not found: hives/missing.yaml",
@@ -325,24 +382,21 @@ limacharlie event list --sid "$SID" --event-type apply_failed --oid <OID> \
 
 ### Records the platform refuses
 
-A pull applies the records of the repository one by one, and the platform checks each one as it is written. When it refuses a hive record, for example an investigation template still in a format it no longer accepts, the pull reports that record and goes on with the rest of the repository. One bad record no longer holds back every record after it.
+A pull applies the records of the repository one by one, and the platform checks each one as it is written. When it refuses a hive record, for example a playbook it finds invalid, the pull reports that record and goes on with the rest of the repository. One bad record no longer holds back every record after it.
 
-A record that uses a refused one is not written either, so the organization never holds half of a change. It is listed as skipped, with the records it waits on. Git Sync knows these uses:
-
-- an investigation template that calls a check (`use: template:<name>` or `check: template:<name>`) or uses a pack (`use: <pack>`);
-- any hive record that names another one as `hive://<hive>/<record>`.
+A record that uses a refused one is not written either, so the organization never holds half of a change. It is listed as skipped, with the records it waits on. Git Sync sees a use when a hive record names another one as `hive://<hive>/<record>`.
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more), with each platform message cut to 256 characters. The event keeps up to 1,024 characters of each. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. `error_code`, `reason_code` and `field` are there when the platform gave them. For a Workflows record, `error` says what is allowed in the field. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
-For example, a repository whose `old-check` template is in the old format, and whose `phishing` template calls it:
+For example, a repository whose `notify-chat` playbook is refused, and whose `triage-alert` playbook names it as `hive://playbook/notify-chat`:
 
 ```json
 {
@@ -350,16 +404,22 @@ For example, a repository whose `old-check` template is in the old format, and w
   "status": "partial",
   "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
   "stage": "sync",
-  "error": "partial apply: 1 record(s) refused and 1 skipped: investigation_plan/old-check refused (legacy_template_format): ...; investigation_plan/phishing skipped (depends on investigation_plan/old-check)",
+  "error": "partial apply: 1 record(s) refused and 1 skipped: playbook/notify-chat refused (INVALID): ...; playbook/triage-alert skipped (depends on playbook/notify-chat)",
   "branch": "main",
-  "options": {"sync_hives": {"investigation_plan": true}, "continue_past_refused_records": true},
-  "changed": [{"type": "hives", "name": "investigation_plan/triage", "is_added": true, "is_removed": false}],
+  "options": {"sync_hives": {"playbook": true}, "continue_past_refused_records": true},
+  "changed": [{"type": "hives", "name": "playbook/enrich-ip", "is_added": true, "is_removed": false}],
   "unchanged": [],
-  "refused": [{"hive": "investigation_plan", "key": "old-check", "operation": "update", "code": "legacy_template_format", "error": "lc_error_code:INVALID - investigation_plan/old-check: [legacy_template_format] the template is in the old format (it has facts): ..."}],
-  "skipped": [{"hive": "investigation_plan", "key": "phishing", "operation": "update", "depends_on": ["investigation_plan/old-check"]}],
+  "refused": [{"hive": "playbook", "key": "notify-chat", "operation": "update", "code": "INVALID", "error": "lc_error_code:INVALID - ..."}],
+  "skipped": [{"hive": "playbook", "key": "triage-alert", "operation": "update", "depends_on": ["playbook/notify-chat"]}],
   "refused_count": 1,
   "skipped_count": 1
 }
+```
+
+A refused Workflows record names the field:
+
+```json
+{"hive": "workflow_policy", "key": "triage", "operation": "update", "code": "invalid", "error_code": "invalid", "field": "queue.ttl_seconds", "error": "queue.ttl_seconds must be a whole number from 300 to 604800"}
 ```
 
 This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.
@@ -443,6 +503,8 @@ Each hive has its own `sync_hives` and `export_hives` switch, off by default. Re
 
 **Host Posture rules.** Host Posture is not generally available yet. Saving or enabling a rule makes the extension run it on the organization's sensors. Hive therefore requires `sensor.task` as well as `host_posture.set` for that write, and Git Sync has both.
 
+The Host Posture extension also writes to this hive. While its `auto_deploy_new_rules` setting is on, it adds the rules LimaCharlie adds to the default pack and updates the pack rules it changes. If you manage an organization's rules in Git and push with `--force`, set `auto_deploy_new_rules` to `false` in the `ext-host-posture` record of `extension_config`. A forced push deletes the rules the extension added, and the extension does not add them again. An `extension_config` record for `ext-host-posture` without the field reads as on. See [Keeping the pack up to date](host-posture.md#keeping-the-pack-up-to-date).
+
 **Older subscriptions need a rekey.** An organization's Git Sync key gets its permissions when the organization subscribes. If a pull or push of these hives fails with `UNAUTHORIZED - access to <OID> requires mailsec.get` (or `mailsec_provider.get`, `host_posture.get`), the subscription predates them. Rekey it once, as an Owner of the organization (the call needs `billing.ctrl` and `user.ctrl`):
 
 ```bash
@@ -450,60 +512,6 @@ limacharlie extension rekey --name ext-git-sync --oid <OID>
 ```
 
 A rekey replaces the extension's key in that organization. It changes nothing in the Git Sync configuration and needs no other step.
-
-## Investigation policies and plans
-
-On versions with investigation hive synchronization, select `investigation_policy` and `investigation_plan` under `sync_hives` for apply and `export_hives` for export. A policy's `autonomy` section controls actions; a plan defines the investigation. See [Investigation Action Policies](../../../7-administration/config-hive/investigation-policy.md) for modes, limits, emergency pause, engine performance stats and permissions.
-
-!!! note "Check version support"
-    These hive selections require a Git Sync version that includes them in its catalog. If absent, upgrade support is needed. SDK and CLI capabilities depend on their installed release; this YAML example does not imply that new CLI flags or SDK helpers are already released.
-
-For a fictional organization, add `hives/investigation_policy.yaml` to the existing `index.yaml` include list. This example creates a separate `review-sensitive-mail` policy scoped to the `mail-triage` template, leaving the existing `default` record intact. Use an unused record name when adding it. The file contains a native Hive record wrapper:
-
-```yaml
-version: 3
-hives:
-  investigation_policy:
-    review-sensitive-mail:
-      data:
-        match:
-          run: template == "mail-triage"
-        autonomy:
-          close.false_positive:
-            mode: suggest
-            min_confidence: 0.90
-            max_targets_per_run: 3
-            max_targets_per_hour: 50
-            lease: 2h
-            approval_timeout: 15m
-          eradicate.*:
-            mode: approve
-          tag.remove:
-            mode: approve
-      usr_mtd:
-        enabled: true
-        tags: [fictional-iac]
-```
-
-The named policy adds restrictions for matching investigations; it cannot loosen matching default restrictions. When editing an existing record, export it first and preserve its complete `data`, including identity, budgets, triggers, intake and other fields. Preserve `usr_mtd` such as tags, enabled state, expiry and comments. Do not commit `sys_mtd`, authentication tokens or resolved secret values. New records need `usr_mtd.enabled: true` to participate.
-
-Plans use `hives.investigation_plan.<record-name>` with the same `data` / `usr_mtd` wrapper. Export an existing valid plan into `hives/investigation_plan.yaml` and include it too. Empty `data: {}` is not a runnable plan. Selecting one hive does not select the other.
-
-### Review, apply and verify
-
-1. Export selected records and review the full diff, keeping unrelated fields and existing includes.
-2. Start new policies in `suggest`. Inspect the would-do proposals before changing a governing entry to `auto`. A named auto record cannot loosen a matching default restriction.
-3. Use credentials with native Hive grants, including `investigation_policy.get` and `investigation_policy.set` for policy management, and `investigation_policy.del` for deletion. Git Sync does not bypass permissions or grant product execution access.
-4. Apply, re-export and compare data and user metadata. Native versions are read at apply time for compare-and-swap; a version in git does not authorize an unconditional overwrite. On a conflict, reload, reconcile and retry.
-5. Read the record back through the Hive to confirm it saved, then watch the [engine performance report](../../../7-administration/config-hive/investigation-policy.md#engine-performance) to see what the engine does under it.
-
-Force deletion through configuration sync remains limited to selected hives and existing tag selection; unselected hives are untouched and existing ACL exclusions remain. The extension's ordinary pull still adds and updates without deleting. See [Removing things](#removing-things) before using a deletion-enabled sync workflow.
-
-### Preserve emergency pauses
-
-The emergency pause is an enabled `investigation_policy` record named `autonomy-manual-pause` with `data` equal to `autonomy: {"*": {mode: approve}}`. Records written by consoles before 2026-11-21 hold `mode: suggest` and still pause, with a stricter cap (see [Emergency pause and resume](../../../7-administration/config-hive/investigation-policy.md#emergency-pause-and-resume)). Keep it in the authoritative git configuration for as long as the pause is intended, or adjust sync selection so it is preserved. A force-deleting sync could remove a console-created pause absent from git.
-
-To resume, remove the pause from git and delete the record with normal Hive deletion permission. An ordinary extension pull will not delete it for you. If left in git, a later pull can recreate it. Other policy restrictions still apply, and previously held suggestions never automatically execute on resume.
 
 ## Setting up Git Sync
 
@@ -546,8 +554,8 @@ Each error below is also the `error` of the failure event, see [Seeing the resul
 | `ssh key is required` | The configuration is enabled but has no `ssh_key`. |
 | `organization not found in the repository: no orgs/<OID>/index.yaml on branch <branch>` | No `orgs/<OID>/index.yaml` on the configured branch. |
 | `failed to apply configuration: file not found: <path>` | An `include:` path does not exist, or it is a wildcard. |
-| `failed to apply configuration: yaml: ...` | A YAML syntax error in an included file. |
-| `invalid version found` | An included file has no `version: 3`. |
+| `failed to apply configuration: invalid configuration in <path> at line <n>` | A YAML syntax error in that file, or a value of the wrong type. The line is not always given. |
+| `failed to apply configuration: unsupported version in <path>: 0` | That file has no `version: 3`. |
 | `failed using secret ssh_key ... RECORD_NOT_FOUND` | The secret named in `ssh_key` does not exist in the organization. |
 | `ssh: no key found` | `ssh_key` holds a literal value that is not a private key. |
 | `failed to clone repo: repository not found` | Wrong URL, or the deploy key is not on that repository. |

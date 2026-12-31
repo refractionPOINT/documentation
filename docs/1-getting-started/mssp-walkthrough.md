@@ -48,7 +48,7 @@ LimaCharlie hands you a small set of primitives that, once you internalize them,
 | **Sensor / Adapter** | The thing that produces events. Sensors are EDR agents on hosts; adapters are connectors that ingest logs from cloud / SaaS / third-party security tools. Both stream events into the org. | [Sensors](../2-sensors-deployment/index.md), [Adapters](../2-sensors-deployment/adapters/index.md). |
 | **D&R Rule** | A `detect:` block + `respond:` block in YAML. If `detect` matches an event, `respond` runs. This is the entire automation engine. | [D&R Rules](../3-detection-response/index.md). |
 | **Hive** | The platform's typed key-value store. Each "kind" of configuration lives in its own hive: `dr-general` (your rules), `dr-managed` (rules managed by extensions such as Soteria), `secret`, `lookup`, `query`, `yara`, `ai_agent`, `fp` (false positives), `extension_config`, etc. Everything you configure ends up as a record in some hive. | [Config Hive](../7-administration/config-hive/index.md). |
-| **Output** | A continuous stream of one of the four data types (`event`, `detect`, `audit`, `deployment`) to an external destination — Splunk, S3, BigQuery, Slack, Teams, syslog, etc. | [Outputs](../5-integrations/outputs/index.md). |
+| **Output** | A continuous stream of one data type (usually `event`, `detect`, `audit` or `deployment`) to an external destination — Splunk, S3, BigQuery, Slack, Teams, syslog, etc. | [Outputs](../5-integrations/outputs/index.md). |
 
 ### The four data structures
 
@@ -59,7 +59,7 @@ Every event in LimaCharlie flows through one of four streams. Knowing them by re
 | `event` | Real-time telemetry from sensors and adapters. Two top-level objects: `routing` (sensor metadata) and `event` (event-specific data). | High | SIEM, data lake, S3 |
 | `detect` | Detections produced when a D&R rule's `detect:` matches. Inherits the event's `routing` plus adds `cat`, `priority`, `detect_id`, `detect_data`. | Low–medium | SIEM, SOAR, IR, Cases |
 | `audit` | Platform management actions (user added, rule changed, output created, secret rotated). Flat object with `oid`, `ts`, `ident`, `entity`. | Low | Compliance archive |
-| `deployment` | Sensor lifecycle events (install, uninstall, version change). | Very low | Asset management |
+| `deployment` | Sensor enrollments, cloned or deleted sensors that connect, sensor crashes, exhausted quotas, and cloud adapter or output failures. | Very low | Asset management |
 
 A real-world `event` payload looks like this:
 
@@ -110,11 +110,11 @@ Resulting `detect` record (the same `routing` carried through, the matching even
 ```json
 {
   "cat": "whoami-execution",
-  "source": "dr-general",
+  "source": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.bb4b30af-aaaa-aaaa-aaaa-f014ada33345.10000000.2",
   "routing": { /* same as event */ },
-  "detect": { /* the event payload */ },
+  "detect": { "routing": { /* same as event */ }, "event": { /* the event payload */ } },
   "detect_id": "f1e2d3c4-aaaa-aaaa-aaaa-123456789abc",
-  "priority": 2
+  "detect_mtd": { "level": "low" }
 }
 ```
 
@@ -124,7 +124,7 @@ If you can read those three objects fluently you can read every example in this 
 
 Every MSSP customer = **exactly one organization**. Don't share orgs across customers, don't try to sub-divide a customer into multiple orgs unless they have hard data-residency or legal-entity reasons. Customer-as-tenant is the architectural unit you will base every other decision on.
 
-Your *staff* don't get permissions per-customer; they get permissions through **Organization Groups** that contain N customer orgs. You'll have a handful of groups by job function (engineers, L1 analysts, L2 analysts, read-only) and you'll add every new customer org to each relevant group at onboarding time. After that, staff onboarding/offboarding is a one-line operation.
+Your *staff* don't get permissions per-customer; they get permissions through **Organization Groups** that contain N customer orgs. You'll have a handful of groups by job function (administrators, analysts, viewers, auditors, and a break-glass group for incident responders; see Part 10) and you'll add every new customer org to each relevant group at onboarding time. After that, staff onboarding/offboarding is a one-line operation.
 
 Every config that matters is **a YAML file in a Hive**. The Infrastructure extension reads/writes those files; the Git Sync extension applies the config types you enable from a Git repository to every org that includes them (Part 15 lists the few records that stay out of Git because they hold credentials). If you treat that Git repo as the source of truth from day one, you'll never have to "figure out" what's deployed where — you read the repo.
 
@@ -159,8 +159,8 @@ If your team's emails all share a domain, opt into [Unified Billing](../7-admini
 
 LimaCharlie's pricing is usage-based across two main axes:
 
-- **EDR endpoints** — flat per-endpoint per-month, all telemetry included, with one year of Insight retention bundled in by default.
-- **External telemetry** (everything from adapters: M365, Okta, CloudTrail, etc.) — standard sources are metered on the bytes received and billed once at ingestion in organization-level GB blocks, with one year of retention included by default. A source on a subscription plan follows that plan.
+- **EDR endpoints** — flat per-endpoint per-month ([[price:edr]] list price), all telemetry included, with one year of Insight retention bundled in by default.
+- **External telemetry** (everything from adapters: M365, Okta, CloudTrail, etc.) — standard sources are metered on the bytes received and billed once at ingestion in organization-level GB blocks ([[price:telemetry]] per GB at list price), with one year of retention included by default. A source on a subscription plan follows that plan.
 
 A few helpful order-of-magnitude estimates so you can quote customers credibly:
 
@@ -427,8 +427,9 @@ sudo LC_INSTALLATION_KEY=$INSTALLATION_KEY /tmp/lc_sensor -d -
 chmod +x lc_sensor
 sudo ./lc_sensor -i $INSTALLATION_KEY
 
-# macOS will prompt the user to grant Full Disk Access and Network
-# Filter via System Settings. Document this step in your customer
+# macOS will prompt the user to approve the system extension and the
+# network filter, then to grant Full Disk Access, in System Settings.
+# All three are needed. Document this step in your customer
 # onboarding email — it's the #1 cause of "the sensor isn't seeing
 # anything" tickets.
 
@@ -440,7 +441,7 @@ For larger customers, ship via [Jamf](../2-sensors-deployment/endpoint-agent/mac
 
 ### Sleeper-mode pre-deployment — the MSSP cheat code
 
-The `lc:sleeper` tag pattern above is worth its own paragraph. A sleeper sensor stops its normal telemetry collection and is billed only for its connected time (per 30 days) while it stays installed, which is a small fraction of a full endpoint. Sleeper mode needs billing enabled on the org first. Your customer's IT team can roll the agent out to thousands of machines now. When you need real telemetry from a subset, raise the quota, then remove the tag through the console or the API. The sensors resume normal operation within about 10 minutes. That wake-up time counts against any incident-response SLA, so confirm telemetry is arriving before you start the clock. A dormant sensor collects nothing, so a D&R rule on host telemetry cannot be the thing that wakes it.
+The `lc:sleeper` tag pattern above is worth its own paragraph. A sleeper sensor stops its normal telemetry collection and is billed only for its connected time ([[price:sleeper]] per 30 days at list price) while it stays installed, which is a small fraction of a full endpoint. Sleeper mode needs billing enabled on the org first. Your customer's IT team can roll the agent out to thousands of machines now. When you need real telemetry from a subset, raise the quota, then remove the tag through the console or the API. The sensors resume normal operation within about 10 minutes. That wake-up time counts against any incident-response SLA, so confirm telemetry is arriving before you start the clock. A dormant sensor collects nothing, so a D&R rule on host telemetry cannot be the thing that wakes it.
 
 End-to-end sleeper flow:
 
@@ -465,7 +466,7 @@ Anything that's not a LimaCharlie sensor lands via an [Adapter](../2-sensors-dep
 | Identity provider | [Okta](../2-sensors-deployment/adapters/types/okta.md), [Microsoft Entra ID](../2-sensors-deployment/adapters/types/microsoft-entra-id.md), or [Duo](../2-sensors-deployment/adapters/types/duo.md) | This is where your account-takeover detections live. |
 | Cloud control plane | [AWS CloudTrail](../2-sensors-deployment/adapters/types/aws-cloudtrail.md), [Azure Event Hub](../2-sensors-deployment/adapters/types/azure-event-hub.md), [GCP Pub/Sub](../2-sensors-deployment/adapters/types/google-cloud-pubsub.md) | Customers running in a public cloud — connect this on day 1. |
 | Google Workspace | [Google Workspace](../2-sensors-deployment/adapters/types/google-workspace.md) | Same role as M365 for non-Microsoft shops. |
-| Existing EDR | [CrowdStrike](../2-sensors-deployment/adapters/types/crowdstrike.md), [Defender for Endpoint](../2-sensors-deployment/adapters/types/microsoft-defender.md), [SentinelOne](../2-sensors-deployment/adapters/types/sentinelone.md), [Carbon Black](../2-sensors-deployment/adapters/types/carbon-black.md), [Sophos](../2-sensors-deployment/adapters/types/sophos.md) | Customer already has an EDR? Don't fight it — ingest its events as a parallel data source. |
+| Existing EDR | [CrowdStrike](../2-sensors-deployment/adapters/types/crowdstrike.md), [Defender for Endpoint](../2-sensors-deployment/adapters/types/microsoft-defender.md), [SentinelOne](../2-sensors-deployment/adapters/types/sentinelone.md), [Carbon Black](../2-sensors-deployment/adapters/types/carbon-black.md), [Sophos](../2-sensors-deployment/adapters/types/sophos.md) | Customer already has an EDR? Don't fight it — ingest its events as a parallel data source. See [Use LimaCharlie With an Existing EDR](../2-sensors-deployment/adapters/bring-your-own-edr.md). |
 | Network / firewall | [Syslog](../2-sensors-deployment/adapters/types/syslog.md) | Long-tail visibility. Filter at source aggressively. |
 | Anything weird | [JSON adapter](../2-sensors-deployment/adapters/types/json.md), [File adapter](../2-sensors-deployment/adapters/types/file.md), [Webhook adapter tutorial](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md) | If a system can write JSON to disk or HTTP-POST a payload, you can ingest it. |
 
@@ -513,12 +514,14 @@ okta:
     platform: json
     sensor_seed_key: okta-system-logs-sensor
     mapping:
-      sensor_hostname_path: client.device
       event_type_path:      eventType
       event_time_path:      published
 ```
 
 #### AWS CloudTrail adapter — S3-based config
+
+!!! warning "The S3 adapter deletes files after reading them"
+    Unless `single_load` is `true`, each object is deleted from the bucket once it is ingested. If the customer needs to keep the logs, point the adapter at a copy of the data. See [S3](../2-sensors-deployment/adapters/types/s3.md).
 
 ```yaml
 s3:
@@ -603,7 +606,7 @@ The table above lists the ways to run an adapter. These are the patterns an MSSP
 
 **Filter at the source, not later.** Standard external telemetry is metered on the bytes LimaCharlie receives from the adapter and billed once at ingestion, in organization-level GB blocks. A source on a subscription plan follows that plan. Data that is never sent is never billed, so cut noise as close to the source as you can:
 
-- On the firewall or device itself, send only the events you will detect on (denies and threat events, selected facilities and severities) instead of all traffic. The [data estimation guide](../7-administration/billing/data-estimation.md) shows how much smaller threat-only logs are. The syslog adapter has no generic event filter, so this is where syslog volume is controlled.
+- On the firewall or device itself, send only the events you will detect on (denies and threat events, selected facilities and severities) instead of all traffic. The [data estimation guide](../7-administration/billing/data-estimation.md) shows how much smaller threat-only logs are. When a device can't be changed, the syslog adapter can drop whole senders or matching lines on the collector before anything is sent; see [Filtering before data is sent](../2-sensors-deployment/adapters/types/syslog.md#filtering-before-data-is-sent).
 - On the [Windows Event Log adapter](../2-sensors-deployment/adapters/types/windows-event-log.md), give each channel an XPath filter in `evt_sources`, for example only logon events from `Security`, instead of the whole channel.
 - On the [macOS Unified Logging adapter](../2-sensors-deployment/adapters/types/mac-unified-logging.md), use the `predicate` option. On the Microsoft 365 adapter, list only the `content_types` you need. On the [file adapter](../2-sensors-deployment/adapters/types/file.md), match only the log files you need with `file_path`.
 
@@ -631,36 +634,44 @@ You'll use these in `limacharlie sensor list --selector`, Sensor Cull rules, Rel
 
 ### Tune what you collect with the Exfil extension
 
-Some events are gold (`NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`, `CODE_IDENTITY`, `WEL` for relevant channels). Some are firehoses (`MODULE_LOAD`, `FILE_PATH` events on a build server). Subscribe to the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md) and use **Watch Rules** to get fine-grained.
+Some events are gold (`NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`, `CODE_IDENTITY`, `WEL` for relevant channels). Some are firehoses (`MODULE_LOAD`, `FILE_CREATE` events on a build server). Subscribe to the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md) and use **Watch Rules** to get fine-grained. The rules live in the `ext-exfil` record of the `extension_config` hive. Add the ones below to that record's `data`, and keep the rules already there.
 
 The most useful Watch Rule pattern: collect `MODULE_LOAD` only when the loaded DLL is interesting:
 
-```json
-{
-  "action": "add_watch",
-  "name": "wininet-loading",
-  "event": "MODULE_LOAD",
-  "operator": "ends with",
-  "value": "wininet.dll",
-  "path": ["FILE_PATH"],
-  "tags": ["server"],
-  "platforms": ["windows"]
-}
+```yaml
+exfil_rules:
+  watch:
+    wininet-loading:
+      event: MODULE_LOAD
+      operator: ends with
+      value: wininet.dll
+      path:
+        - FILE_PATH
+      filters:
+        platforms:
+          - windows
+        tags:
+          - server
 ```
 
-For VIP-tagged hosts, send everything — the volume is small and the value of full telemetry on an executive's laptop dwarfs the cost:
+For VIP-tagged hosts, send everything — the volume is small and the value of full telemetry on an executive's laptop dwarfs the cost. The console does not offer these high-volume events in its event collection form, so set this rule in the record:
 
-```json
-{
-  "action": "add_event_rule",
-  "name": "vip-full-collection",
-  "events": ["NEW_TCP4_CONNECTION", "NEW_TCP6_CONNECTION", "MODULE_LOAD"],
-  "tags": ["vip"],
-  "platforms": ["windows"]
-}
+```yaml
+exfil_rules:
+  list:
+    vip-full-collection:
+      events:
+        - NEW_TCP4_CONNECTION
+        - NEW_TCP6_CONNECTION
+        - MODULE_LOAD
+      filters:
+        platforms:
+          - windows
+        tags:
+          - vip
 ```
 
-For sensors with extreme I/O (build servers, SQL hosts), use **Performance Rules** (Windows-only) and the `ir` tag pattern. Tagging a sensor `ir` activates [IR Mode](../5-integrations/extensions/limacharlie/exfil.md#ir-mode) — full event collection without running every D&R rule, which is what you want both during incident response and on hosts with extreme event rates.
+For sensors with extreme I/O (build servers, SQL hosts), use **Performance Rules** (Windows-only). They can reduce the accuracy of events, so apply them by tag to the hosts that need them. See [Exfil](../5-integrations/extensions/limacharlie/exfil.md#configuration-via-hive) for an example.
 
 ### Day-1 telemetry smoke test
 
@@ -669,8 +680,8 @@ Before declaring telemetry "working", run this 5-minute smoke test on each conne
 | Source | What to do | What to look for |
 | --- | --- | --- |
 | Windows EDR | Run `cmd.exe /c whoami /all` on the host | A `NEW_PROCESS` event with that command line in the sensor's Live Feed within ~5 seconds. |
-| Linux EDR | `cat /etc/passwd` | `SENSITIVE_PROCESS_ACCESS` or `NEW_PROCESS` event in Live Feed. |
-| macOS EDR | `id` from a Terminal | `NEW_PROCESS` event. If nothing appears, Full Disk Access wasn't granted — re-prompt the user. |
+| Linux EDR | `cat /etc/passwd` | A `NEW_PROCESS` event for `cat` in Live Feed. |
+| macOS EDR | `id` from a Terminal | `NEW_PROCESS` event. If nothing appears, check in System Settings that the system extension is approved and that Full Disk Access is granted. Both are needed. |
 | M365 adapter | Sign in to the customer's M365 portal as a test user | A `UserLoggedIn` event under platform `office365` within ~5 minutes (M365 has API delay). |
 | Okta adapter | Trigger an Okta event (e.g., MFA challenge) | `user.session.start` event within ~2 minutes. |
 | CloudTrail adapter | `aws sts get-caller-identity` (or any API call) | A CloudTrail event in the platform within ~5 minutes (S3 batch delivery time). |
@@ -685,7 +696,7 @@ You don't write rules from scratch on day one. Start from a managed ruleset, ask
 
 ### Step 1: Subscribe to the Soteria rulesets
 
-[Soteria EDR](../3-detection-response/managed-rulesets/soteria/edr.md) is the baseline for every customer with endpoints. It covers Windows, Linux and macOS, and the extension is `soteria-rules-edr`. It bills per endpoint per month, so make sure each customer's contract covers it. Subscribe from the marketplace, or with `limacharlie extension subscribe --name soteria-rules-edr`. For the customers who buy EDR monitoring, add `limacharlie --oid "$NEW_OID" extension subscribe --name soteria-rules-edr` to the [onboarding script](#automate-the-new-customer-onboarding).
+[Soteria EDR](../3-detection-response/managed-rulesets/soteria/edr.md) is the baseline for every customer with endpoints. It covers Windows, Linux and macOS, and the extension is `soteria-rules-edr`. It bills [[price:soteria_edr_rules]] per endpoint per month at list price, so make sure each customer's contract covers it. Subscribe from the marketplace, or with `limacharlie extension subscribe --name soteria-rules-edr`. For the customers who buy EDR monitoring, add `limacharlie --oid "$NEW_OID" extension subscribe --name soteria-rules-edr` to the [onboarding script](#automate-the-new-customer-onboarding).
 
 Where a customer runs those clouds, add [Soteria AWS](../3-detection-response/managed-rulesets/soteria/aws.md) (`soteria-rules-aws`) or [Soteria M365](../3-detection-response/managed-rulesets/soteria/m365.md) (`soteria-rules-o365`). They need the matching adapter feeding events first. For an AWS-heavy customer like Globex, Soteria AWS covers CloudTrail and GuardDuty events.
 
@@ -731,7 +742,7 @@ Passing validation only proves the syntax. A replay with no hits doesn't prove t
 
 ### Step 3: Browse the Community Rules library
 
-In the web app, **Automation → Rules → Add Rule → Community Library**. Thousands of third-party rules from Anvilogic, Sigma, Panther, and Okta. Search by ATT&CK technique, CVE, or keyword, click "Load Rule", and the AI converter renders it as native LimaCharlie YAML in your editor. Use it for one-off additions and as a source of ideas for Step 2, and run the same validate, test and replay steps before you keep a rule. See [Community Rules](../3-detection-response/managed-rulesets/community-rules.md).
+In the web app, **Automation → D&R Rules → New Rule → Community Library**. Thousands of third-party rules from Anvilogic, Sigma, Panther, and Okta. Search by ATT&CK technique, CVE, or keyword, click "Load Rule", and the AI converter renders it as native LimaCharlie YAML in your editor. Use it for one-off additions and as a source of ideas for Step 2, and run the same validate, test and replay steps before you keep a rule. See [Community Rules](../3-detection-response/managed-rulesets/community-rules.md).
 
 ### EDR event types you'll detect on most often
 
@@ -884,10 +895,15 @@ respond:
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN          # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL   # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 respond:
   - action: report
     name: first-login-from-country
@@ -897,9 +913,11 @@ respond:
       is_global: true
       keys:
         - first-country
-        - "{{ .event.USER_NAME }}"
-        - "{{ .mtd.lcr___api_ip_geo.country.iso_code }}"
+        - "{{ .event.LOGIN_USERNAME }}"
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
+
+The lookup's metadata is under a [name taken from the resource](../3-detection-response/behavioral-detection.md#metadata-key-naming). Copy it exactly: a wrong name still saves, and the country silently drops out of the key.
 
 #### Pattern 8: threat-feed-driven (lookup against a managed feed)
 
@@ -907,7 +925,7 @@ respond:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/crimeware-ips
 respond:
   - action: report
@@ -916,7 +934,7 @@ respond:
       level: high
 ```
 
-The `crimeware-ips` lookup lives in your `lookup` hive and is auto-refreshed by the Lookup Manager extension (see Part 13).
+The `crimeware-ips` lookup comes from a threat feed you subscribe to in the marketplace; see [Create a D&R Rule Using a Threat Feed](../3-detection-response/tutorials/threat-feed-rule.md). To use a feed that the Lookup Manager extension refreshes instead, point `resource` at one of the lookups set up in Part 13, for example `hive://lookup/alienvault`.
 
 ### Step 5: Sensor variables — share state across rules
 
@@ -925,10 +943,15 @@ Sometimes a detection needs to remember something a previous detection saw. [Sen
 ```yaml
 # Rule A: when an admin logs in, set a per-sensor var
 detect:
-  event: USER_LOGIN
-  op: is
-  path: event/USER_NAME
-  value: Administrator
+  event: WEL               # needs the Security log collected (wel://Security:*)
+  op: and
+  rules:
+    - op: is
+      path: event/EVENT/System/EventID
+      value: '4624'
+    - op: is
+      path: event/EVENT/EventData/TargetUserName
+      value: Administrator
 respond:
   - action: add var
     name: admin-active
@@ -1110,11 +1133,11 @@ That's: last 24 hours → only Windows sensors → only `NEW_PROCESS` events →
 
 ### Estimate cost before you run a hunt
 
-Queries are billed per million events evaluated, not per result returned. Before you launch a 30-day hunt across a 200-sensor customer, estimate it:
+Queries are billed per million events evaluated ([[price:replay]] per million at list price), not per result returned. Before you launch a 30-day hunt across a 200-sensor customer, estimate it:
 
 ```bash
 limacharlie search estimate \
-  --query "-30d | * | NEW_PROCESS | event/FILE_PATH ends with '.bat'" \
+  --query "-720h | * | NEW_PROCESS | event/FILE_PATH ends with '.bat'" \
   --start "$(date -d '30 days ago' +%s)" \
   --end "$(date +%s)"
 ```
@@ -1146,7 +1169,7 @@ Commit these as saved queries in `query.yaml` in your IaC repo (the `query` hive
 -12h | plat == windows | WEL | event/EVENT/System/EventID == "7045" and event/EVENT/EventData/ImagePath contains "COMSPEC"
 
 # 7. WEL — Overpass-the-Hash signatures
--12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcess == "seclogo"
+-12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcessName == "seclogo"
 
 # 8. WEL — failed logins by source
 -1h | plat == windows | WEL | event/EVENT/System/EventID == "4625" | event/EVENT/EventData/IpAddress as SrcIP event/EVENT/EventData/LogonType as LogonType event/EVENT/EventData/TargetUserName as Username event/EVENT/EventData/WorkstationName as SrcHostname
@@ -1233,7 +1256,7 @@ Subscribe via the marketplace (per customer org). On subscription, Cases:
 
 1. Installs D&R rules in `dr-managed` that forward detections into the case system.
 2. Initializes the org with default severity mapping, SLA targets, and retention.
-3. Begins emitting `case_created`, `case_updated`, etc. events that your AI agents and downstream automations can subscribe to.
+3. Begins emitting `case_created`, `case_status_changed`, `case_note_added`, etc. events that your AI agents and downstream automations can subscribe to.
 
 ### Configure Cases — the canonical YAML
 
@@ -1276,7 +1299,7 @@ limacharlie case config-set --input-file cases-config.yaml
 The two settings that move the needle most:
 
 - **`auto_grouping_enabled: true`** — without it, every detection is its own case. With it, detections from the same sensor (and optionally same category) within a sliding window collapse into one case. For a noisy customer, this can reduce case volume 5–10×.
-- **`sla_config`** — match your contracts. If your highest-tier customer has a 15-minute MTTA SLA on critical, set it here so dashboards alert you when you're at risk of missing it.
+- **`sla_config`** — match your contracts. If your highest-tier customer has a 15-minute MTTA SLA on critical, set it here so the case list and the case page mark the cases that are over or close to it.
 
 ### Case lifecycle
 
@@ -1367,7 +1390,7 @@ Slack provisioning (one-time per workspace):
 Customers will eventually ask "can you push this into our Jira / ServiceNow / Zendesk?" You have two clean paths:
 
 1. **Webhook output on the `detect` stream** — generic, fast to set up, you control the payload with `custom_transform` (see the [Webhook output](../5-integrations/outputs/destinations/webhook.md)).
-2. **Cases webhook notifications** — Cases emits structured events (`created`, `status_changed`, `assigned`, `classified`, `note_added`) via the configured webhook adapter. This is what you want when the customer's ticketing system needs the full case lifecycle, not just first-fire alerts. See [Cases → Webhook Notifications](../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
+2. **Cases webhook notifications** — Cases emits structured events (`case_created`, `case_status_changed`, `case_assigned`, `case_classified`, `case_note_added`) via the configured webhook adapter. This is what you want when the customer's ticketing system needs the full case lifecycle, not just first-fire alerts. See [Cases → Webhook Notifications](../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 #### Webhook output config
 
@@ -1388,11 +1411,11 @@ Cases offers a [WebSocket endpoint](../5-integrations/extensions/limacharlie/cas
 
 ## Part 9 — Outputs: getting your data where it needs to go
 
-Telemetry retention in Insight is one year by default and is included free. [Extended retention](../7-administration/extended-retention.md) keeps it longer, for a fee. You don't *need* a SIEM to use LimaCharlie. But your customer might already have one, or you might want to build long-term archives or a billing-grade audit trail. That's where Outputs come in.
+Telemetry retention in Insight is one year by default and is included free. [Extended retention](../7-administration/extended-retention.md) keeps it longer, at [[price:retention_extended]] per GB-month of data kept beyond 12 months (list price). You don't *need* a SIEM to use LimaCharlie. But your customer might already have one, or you might want to build long-term archives or a billing-grade audit trail. That's where Outputs come in.
 
 ### Pick the right stream
 
-Every output is bound to one of `event`, `detect`, `audit`, `deployment`. The cost shape is different — `event` is voluminous, `detect` is sparse. Pick deliberately.
+Every output is bound to one stream. The four main ones are `event`, `detect`, `audit` and `deployment`. There is also `tailored`, which carries only the events a D&R rule forwards with the [`output`](../8-reference/response-actions.md#output) action. The cost shape is different — `event` is voluminous, `detect` is sparse. Pick deliberately.
 
 | Need | Output module | Stream |
 | --- | --- | --- |
@@ -1490,13 +1513,13 @@ A pattern that works well for MSSPs: send LimaCharlie a superset of the customer
 - Send only the security-relevant subset to the tool that charges by volume, such as a downstream SIEM or an AI triage tool: a second output on the `event` stream with `event_white_list` or sensor-tag filters, or an output on the `detect` stream, which is small by nature and can filter by category or rule tag.
 - Do the routing in the cloud, in output configuration, and not at the customer's site. A change to what the SIEM receives is then one edit to a record in Git, with no firewall change, no collector reconfiguration and no troubleshooting on the customer network.
 
-How output egress is billed, in shape: outputs are billed at cost, as set out on the [pricing page](https://limacharlie.io/pricing), and the volume you send is what drives it. The exception is a GCS, Pub/Sub or BigQuery output whose destination is in the same region as the LimaCharlie datacenter the org lives in, which is not billed ([Output Billing](../5-integrations/outputs/billing.md) lists the datacenter regions). Any other output is billed at cost. So the same-region cold bucket is the cheap leg, and the filtered leg to the SIEM is the one you size and watch with a Usage Alert on `output_data` (Part 16).
+How output egress is billed, in shape: outputs are billed at cost, [[price:outputs]] per GB sent at list price, and the volume you send is what drives it. The exception is a GCS, Pub/Sub or BigQuery output whose destination is in the same region as the LimaCharlie datacenter the org lives in, which is not billed ([Output Billing](../5-integrations/outputs/billing.md) lists the datacenter regions). Any other output is billed at cost. So the same-region cold bucket is the cheap leg, and the filtered leg to the SIEM is the one you size and watch with a Usage Alert on `output_data` (Part 16).
 
 ---
 
 ## Part 10 — Multi-tenant access (your team, your customers)
 
-Now we wire up the access model that you'll live with for the rest of the company's life. The reference page is [Designing Access for Multi-Org Deployments](../7-administration/access/designing-access.md) — it's the concrete how-to. Below is the opinionated short version, with the working `mssp-demo` model from `refractionPOINT/mssp-demo` baked in.
+Now we wire up the access model that you'll live with for the rest of the company's life. The reference page is [Designing Access for Multi-Org Deployments](../7-administration/access/designing-access.md) — it's the concrete how-to. Below is the opinionated short version.
 
 ### Three rules, repeated until you're tired of them
 
@@ -1506,27 +1529,27 @@ Now we wire up the access model that you'll live with for the rest of the compan
 
 ### The "root account" pattern
 
-Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody actually logs in with it day-to-day; it exists to perform high-level management tasks (creating Organization Groups, transferring ownership, last-resort recovery). This pattern avoids per-Organization API keys for tenant management and dramatically simplifies access design.
+Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody logs in with it day-to-day; it exists for high-level management tasks. It creates each customer org, which makes it that org's `Owner`. It creates and owns the staff Organization Groups. It is the last-resort recovery path. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so run the onboarding script below while signed in as the root account. Recurring automation, such as CI, uses Organization API keys (see below). One account creating many orgs needs Unified Billing or a raised [organization limit](../7-administration/org-lifecycle.md#organization-limit).
 
-Protect the root account with strict SSO + a hardware key on the IdP side, and use it via documented runbook only.
+Protect the root account with strict SSO + a hardware key on the IdP side, and use it via documented runbook only. See [The root account](../7-administration/access/designing-access.md#the-root-account) for the full pattern.
 
 ### The five-Organization-Group baseline
 
-A pragmatic starter set, drawn from the `mssp-demo` reference layout:
+A pragmatic starter set. [Designing Access](../7-administration/access/designing-access.md#granting-access-to-your-internal-staff) describes the same five groups in more detail.
 
 | Organization Group | Members | Permissions | Orgs |
 | --- | --- | --- | --- |
-| **Administrators** | Senior detection engineers, platform admins | All permissions | Every customer org + control org |
-| **Analysts** | All analysts (L1, L2) | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl` | Every customer org |
+| **Administrators** | Senior detection engineers, platform admins | Every permission a group can hold | Every customer org + control org |
+| **Analysts** | All analysts (L1, L2) | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl`, and `sensor.task` if you use the break-glass group | Every customer org |
 | **Viewers** | Sales, leadership, customer success | Read-only: `org.get`, `sensor.list`, `sensor.get`, `dr.list`, `insight.det.get`, `insight.evt.get`, `investigation.get` | Every customer org |
-| **Auditors** | Compliance | `audit.get`, `sensor.list` | Every customer org |
+| **Auditors** | Compliance | `audit.get` (read audit and error logs, dismiss errors), `sensor.list` | Every customer org |
 | **Break-Glass: active-responders** | Empty by default; populated during an active incident | `sensor.task` only | Every customer org |
 
 Strengths of this layout:
 
-- **Membership in `Administrators` is the gate for production change control.** Use the IdP for membership management; require approval for additions.
-- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's audit log is your engagement log.
-- **`Analysts` cannot create API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
+- **Membership in `Administrators` is the gate for Organization API keys, billing and user management.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
+- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's activity log (`limacharlie group logs --gid <gid>`) records when each responder was added and removed; the org's audit log records what they did. Removal applies to new sessions: a token issued before it keeps working until it expires, one hour by default. The group only gates something if `Analysts` doesn't already hold `sensor.task`, so take `sensor.task` out of `Analysts` when you adopt it. Analysts then also need the group to save Host Posture rules or make full changes to mitigation records (`mitigation.set`), which require `sensor.task` too (see [Permissions](../8-reference/permissions.md)).
+- **`Analysts` cannot create Organization API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
 - **`Viewers` is the one to give to anyone who needs visibility but should never touch anything.** Sales demos, customer success calls, leadership reviews.
 
 Workflow once the groups exist:
@@ -1540,13 +1563,13 @@ Workflow once the groups exist:
 
 ### Customer access goes directly on their org
 
-`limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or Operator). The customer contact does not need a LimaCharlie account first: the command creates one and emails them a link to set a password. Don't add customer users to any group, ever.
+`limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or Operator). The customer contact does not need a LimaCharlie account first: the command creates one and emails them a link to set a password. If their company enforces SSO sign-in, they get an email asking them to sign up instead; run the invite again after they have signed in once. Don't add customer users to any group, ever.
 
 If a customer needs access to multiple of their own orgs (multi-business-unit shops), create a **customer-specific Organization Group** that contains *only* that customer's orgs and *only* that customer's users. Don't mix tenants inside a single group — groups are additive, and a leak there leaks across customers.
 
 ### Use Organization API keys for automation, never user keys
 
-Every CI pipeline, every webhook, every adapter, every IaC script you write should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see — if the user leaves, the key dies; if the key leaks, you've exposed every customer.
+Every CI pipeline, every webhook, every adapter, every recurring IaC job should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see. It keeps working after the person leaves, until you remove them from your groups and orgs, and if it leaks, you've exposed every customer.
 
 Permission groupings to use as starting points:
 
@@ -1561,7 +1584,7 @@ above + sensor.task, ext.request, investigation.set
 # Detection-engineer — for IaC sync push
 above + dr.set, dr.del, plus the .set permission of every hive and
 resource type the sync touches, for example fp.ctrl, lookup.set,
-query.set, secret.set, ai_agent.set, ext.conf.set, ext.sub,
+query.set, secret.set, ai_agent.set, ext.conf.set,
 output.set, ikey.set
 
 # AI-agent operator — what an unattended AI agent's API key needs
@@ -1609,8 +1632,15 @@ limacharlie --oid "$NEW_OID" extension config-set --name ext-git-sync \
 #    your-secret-store read acme-m365 | jq -Rs '{secret: .}' \
 #      | limacharlie --oid "$NEW_OID" secret set --key acme-m365 --enabled
 
-# 5. Invite the customer's primary contact directly on their own org
-limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT" --role Viewer
+# 5. Invite the customer's primary contact directly on their own org, and check
+#    the outcome: "added", "invite_sent" (they must sign up, or sign in once with
+#    their company SSO, then you run the invite again) or "already_member" (their
+#    existing role was kept)
+INVITE_OUTCOME=$(limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT" \
+  --role Viewer --output json | jq -r '.[0].outcome')
+if [ "$INVITE_OUTCOME" != "added" ]; then
+  echo "Invite for $PRIMARY_CONTACT: $INVITE_OUTCOME. Follow up before handing the tenant over." >&2
+fi
 
 echo "Customer $CUSTOMER_NAME connected. OID: $NEW_OID"
 echo "Next: merge the pull request that adds orgs/$NEW_OID/index.yaml, then run"
@@ -1737,11 +1767,11 @@ For the moments when "look in the timeline" is not enough.
 
 [Artifact extension](../5-integrations/extensions/limacharlie/artifact.md) collects entire log channels and stores them centrally for IR. Three sources you'll use most:
 
-- **Windows Event Log** — `wel://Security`, `wel://System`, `wel://Sysmon/Operational`
-- **Mac Unified Log** — `mul://*` with optional filters
+- **Windows Event Log** — `wel://Security:*`, `wel://System:*`, `wel://Microsoft-Windows-Sysmon/Operational:*`. These stream as `WEL` events in the sensor's timeline and are included in the sensor's flat price. To store the log file itself as an artifact, give the path of the `.evtx` file instead.
+- **Mac Unified Log** — `mul://` followed by a macOS log predicate, for example `mul://process == "Safari"`. These stream as `MUL` events in the timeline, also included in the flat price.
 - **Network packet capture (Linux)** — tcpdump rules
 
-Configure once per customer; artifacts are billable per GB stored.
+Configure once per customer; files kept as artifacts are billable per GB-month stored ([[price:artifact_storage]] at list price).
 
 ### Memory dumps on demand
 
@@ -1770,9 +1800,9 @@ respond:
     extension name: ext-velociraptor
     extension action: collect
     extension request:
-      artifact_list: ['Windows.KapeFiles.Targets']
+      artifact_list: ['Windows.Triage.Targets']
       sid:  '{{ .routing.sid }}'
-      args: '{{ "EventLogs=Y" }}'
+      args: '{{ `"Targets=[\"EventLogs\"]"` }}'  # keep the backticks, quotes and backslashes
       collection_ttl: 3600
       retention_ttl: 7
       ignore_cert: false
@@ -1835,22 +1865,13 @@ hives:
   extension_config:
     ext-lookup-manager:
       data:
-        lookup_manager_rules:
+        predefined_lookup_manager_rules:
           - name: alienvault
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
+            arl: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
             tags: [alienvault]
           - name: tor
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
+            arl: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
             tags: [tor]
-          - name: talos
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/talos-ip-blacklist.json]'
-            tags: [talos]
       usr_mtd:
         enabled: true
 ```
@@ -1863,7 +1884,7 @@ Every 24 hours the manager re-fetches each feed and updates the corresponding `l
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/tor
 
 respond:
@@ -1873,7 +1894,7 @@ respond:
       level: medium
 ```
 
-The `?` in the path is the wildcard — match any element of the array.
+The `?` in the path is the wildcard — match any element of the array. The rule checks the destination of each connection, so it covers outbound traffic. To check both ends, use `event/NETWORK_ACTIVITY/?/?/IP_ADDRESS`. That form also matches inbound connections from a listed address, which an internet-facing host sees often.
 
 ### Your own block-lists
 
@@ -1906,7 +1927,7 @@ A standing rule:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/soc-blocked-ips
 
 respond:
@@ -1922,7 +1943,7 @@ The rule reports and stops there on purpose. An AI agent fills these lists, and 
 
 ### Threat-feed-rule pattern
 
-Many feeds publish signatures, not just IOCs. The [threat-feed-rule tutorial](../3-detection-response/tutorials/threat-feed-rule.md) walks the pattern: fetch a community feed, convert via the Sigma converter, push to `dr-managed`, refresh weekly. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning.
+Many feeds publish signatures, not just IOCs. To use one, fetch the feed on a schedule from your own CI, convert its signatures to D&R rules, and commit them to your IaC repo. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning. For IOC feeds, the [threat feed tutorial](../3-detection-response/tutorials/threat-feed-rule.md) shows the lookup rule.
 
 ---
 
@@ -2093,7 +2114,7 @@ hives:
                tag needs-escalation
              - suspicious but unclear → classification pending, status in_progress,
                tag needs-escalation
-        name: "Lean Investigator Case {{ .event.case_number }}"
+        name: "Lean Investigator Case"
         data:
           oid: routing.oid
           case_id: event.case_id
@@ -2226,7 +2247,7 @@ Every D&R-driven agent should set:
 
 ### Bring your own provider
 
-Agents run on Claude by default. To route Claude through your own AWS or GCP account instead of Anthropic directly (compliance, billing consolidation), use the `bedrock:` or `vertex:` block on the `ai_agent` record instead of `anthropic_secret`. See [Alternative AI Providers](../9-ai-sessions/alternative-providers.md). Same agent, different transport. User sessions and SOC Bots can also run on OpenAI, Google Gemini or OpenRouter with the user's own credentials ([AI Providers](../9-ai-sessions/providers.md)). Selecting another vendor for an unattended `ai_agent` record is still rolling out, so check that page before you plan around it.
+Agents run on Claude by default. To route Claude through your own AWS or GCP account instead of Anthropic directly (compliance, billing consolidation), use the `bedrock:` or `vertex:` block on the `ai_agent` record instead of `anthropic_secret`. See [Alternative AI Providers](../9-ai-sessions/alternative-providers.md). Same agent, different transport. User sessions and SOC Bots can also run on OpenAI, Google Gemini or OpenRouter with the user's own credentials ([AI Providers](../9-ai-sessions/providers.md)). To run an unattended agent on another vendor, set `provider` and `credentials` on its `ai_agent` record.
 
 ### Event data is untrusted
 
@@ -2350,7 +2371,7 @@ Sync runs every hour; first sync is manual via the **Sync Usage Alert Rules** bu
 
 ### Sensor Cull keeps fleets clean
 
-The [Sensor Cull extension](../5-integrations/extensions/limacharlie/sensor-cull.md) automatically removes sensors that haven't checked in for N days. Without it, decommissioned hosts pile up and you keep paying their connectivity fee. Rules run once a day and live in the extension's config. Each rule has a `rule_name`, a `ttl` in days, and a `tag` or a `selector`. A sensor is culled as soon as *any* rule that matches it has expired, so rules must not overlap: a catch-all 30-day rule would cull VIP hosts at 30 days no matter what a longer VIP rule says. Default to 30 days for everything except VIP hosts, keep those 90, and deploy on every customer:
+The [Sensor Cull extension](../5-integrations/extensions/limacharlie/sensor-cull.md) automatically removes sensors that haven't checked in for N days. Without it, decommissioned hosts pile up in your sensor list and reports. Rules run once a day and live in the extension's config. Each rule has a `rule_name`, a `ttl` in days, and a `tag` or a `selector`. A sensor is culled as soon as *any* rule that matches it has expired, so rules must not overlap: a catch-all 30-day rule would cull VIP hosts at 30 days no matter what a longer VIP rule says. Default to 30 days for everything except VIP hosts, keep those 90, and deploy on every customer:
 
 ```yaml
 hives:
@@ -2376,7 +2397,7 @@ Once a quarter, sweep the audit log of every customer org and the activity log o
 
 ### Sleeper everything you're not actively using
 
-If a customer's onboarding has stalled, tag their installed sensors `lc:sleeper`. They are then billed for connected time only instead of the full endpoint rate. Billing must be enabled on the org. Raise the quota before you remove the tag to wake them (it takes up to about 10 minutes), once the customer's IT readiness is fixed.
+If a customer's onboarding has stalled, tag their installed sensors `lc:sleeper`. They are then billed for connected time only ([[price:sleeper]] per sensor per 30 days at list price) instead of the full endpoint rate. Billing must be enabled on the org. Raise the quota before you remove the tag to wake them (it takes up to about 10 minutes), once the customer's IT readiness is fixed.
 
 ### Replay before you trust a new rule in production
 
@@ -2384,7 +2405,7 @@ The [Replay service](../5-integrations/services/replay.md) lets you rerun a rule
 
 ### Output billing — pay attention to volume
 
-[Output billing](../5-integrations/outputs/billing.md) is at cost, on what you send out, except GCP outputs (`gcs`, `pubsub`, `bigquery`) delivered in the datacenter's own region, which are not billed. Heavy SIEM forwards on the `event` stream of a 500-sensor customer add up. For each customer, decide:
+[Output billing](../5-integrations/outputs/billing.md) is at cost ([[price:outputs]] per GB at list price), on what you send out, except GCP outputs (`gcs`, `pubsub`, `bigquery`) delivered in the datacenter's own region, which are not billed. Heavy SIEM forwards on the `event` stream of a 500-sensor customer add up. For each customer, decide:
 
 - Is `event` going off-platform? If yes, filter hard (see [Part 9](#filter-outputs-before-they-leave-the-platform)).
 - Is `audit` going off-platform? Yes — always, to immutable storage. Audit volume is tiny, cost is irrelevant.
@@ -2503,7 +2524,7 @@ Telemetry:
   [ ] Hand customer the install commands + key strings
     - Windows PowerShell snippet
     - Linux .deb + debconf one-liner
-    - Mac shell + reminder about Full Disk Access
+    - Mac shell + reminder about the system extension, network filter and Full Disk Access prompts
   [ ] Set up M365 / Workspace adapter (if applicable)
   [ ] Set up identity adapter — Okta / Entra / Duo
   [ ] Set up cloud control plane — CloudTrail/Event Hub/Pub-Sub
@@ -2550,7 +2571,7 @@ A pragmatic path, not a marketing taxonomy.
 
 **Months 4–6 — Differentiation.** Custom detections specific to your customer verticals (industry-specific, e.g. healthcare-MFA-bypass patterns, fintech transaction-anomaly). Per-customer AI agent specialization. Threat-feed-driven rules from your own intel. Tiered-SOC if your analyst headcount supports it. Atomic Red Team running monthly. SOPs documented per customer for the AI agents to follow.
 
-**Months 7–12 — Scale and hardening.** Customer-facing dashboards (BigQuery + Looker Studio, or a custom portal driven by Cases WebSockets). Multi-region presence if your customer geography requires it. Dedicated `engineers-prod` group with CI-only writes; humans only break-glass. Quarterly access reviews automated. Sleeper-mode IR offering productized. SOC-as-a-Service offering bundled (lean-soc + your own ops on top).
+**Months 7–12 — Scale and hardening.** Customer-facing dashboards (BigQuery + Looker Studio, or a custom portal driven by Cases WebSockets). Multi-region presence if your customer geography requires it. Dedicated `administrators-prod` group with CI-only writes; humans only break-glass. Quarterly access reviews automated. Sleeper-mode IR offering productized. SOC-as-a-Service offering bundled (lean-soc + your own ops on top).
 
 You'll deviate. That's fine. The point is to have a direction.
 
@@ -2571,7 +2592,6 @@ Start with [Recommended Deployment for MSSPs](mssp-deployment/index.md): which p
 7. **[Response Actions reference](../8-reference/response-actions.md)** + **[Endpoint Commands](../8-reference/endpoint-commands.md)** — the full `respond:` action grammar and the full sensor command catalog.
 8. **[Permissions reference](../8-reference/permissions.md)** — when you outgrow the predefined roles.
 9. **[lc-ai repo](https://github.com/refractionPOINT/lc-ai)** — pre-built AI agents and teams, and the Claude Code plugins that deploy them.
-10. **[mssp-demo repo](https://github.com/refractionPOINT/mssp-demo)** — a reference repo for the `limacharlie sync` CLI flow. It uses the CLI's older top-level sections, so for Git Sync follow the layout in the [tutorial](mssp-iac-tutorial.md) instead.
 
 What to do next, in priority order, in your control org:
 

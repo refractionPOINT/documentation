@@ -54,7 +54,6 @@ okta:
     platform: "json"
     sensor_seed_key: "okta-system-logs-sensor"
     mapping:
-      sensor_hostname_path: "client.device"
       event_type_path: "eventType"
       event_time_path: "published"
     indexing: []

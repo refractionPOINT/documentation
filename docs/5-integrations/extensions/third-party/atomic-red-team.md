@@ -6,7 +6,7 @@ See [the Atomic Red Team project site](https://atomicredteam.io/) for more infor
 
 ## Enabling the Atomic Red Team Extension
 
-Enabling Atomic Red Team can be done within the LimaCharlie **Marketplace**, or at [this link](https://beta.app.limacharlie.io/add-ons/extension-detail/ext-atomic-red-team).
+Enabling Atomic Red Team can be done within the LimaCharlie **Marketplace**, or at [this link](https://app.limacharlie.io/add-ons/extension-detail/ext-atomic-red-team).
 
 Under the Organization dropdown, select a tenant (organization) you want to subscribe to Atomic Red Team and click subscribe.
 
@@ -52,6 +52,16 @@ When you are done testing, run Cleanup to reverse the changes made by Prepare:
 
 Cleanup is best-effort — if some components can't be removed (e.g., files locked), it reports partial success with details.
 
+### Extension actions
+
+To run the same steps from a D&R rule, the API or the CLI, use these extension request actions:
+
+| Action | Parameters |
+|--------|------------|
+| `prepare_host` | `sid` |
+| `run_tests` | `sid`, `rules` (list of technique IDs, for example `T1059.001`), `clean` (optional boolean) |
+| `cleanup_host` | `sid` |
+
 ## Checking Results
 
 When the extension is enabled, you will see an Adapter named `ext-atomic-red-team`. This adapter receives all extension activity as webhook events:
@@ -62,7 +72,7 @@ When the extension is enabled, you will see an Adapter named `ext-atomic-red-tea
 | `run_started` / `test_result` / `run_success` / `run_failed` | Test execution (one `test_result` per technique) |
 | `cleanup_started` / `cleanup_success` / `cleanup_failed` | Cleanup Host lifecycle |
 
-Each event includes a `job_id` for correlation and the sensor ID. The `test_result` event includes the technique ID, execution status, and a base64-encoded log of the test output.
+Each event includes a `job_id` for correlation and the sensor ID. The `test_result` event includes the technique ID, execution status, and the log of the test output as plain text (`result/test_log`).
 
 Within the **Timeline** of the sensor you ran a test on, you will also find `RECEIPT` events that contain the raw execution output (STDOUT, STDERR, exit code).
 

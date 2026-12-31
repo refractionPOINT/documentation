@@ -2,7 +2,7 @@
 
 `lc:asset:*` is a reserved sensor-tag namespace for marking endpoints with structured asset metadata — criticality, network exposure, environment, owner, compliance regimes, and OS. It is a convention layered on top of [Sensor Tags](sensor-tags.md): there is no separate field on the sensor model, no migration to run, and no per-surface schema to extend. Any LimaCharlie surface that needs asset context (Vulnerabilities, D&R, Cases, Search, Query Console, Outputs, etc.) reads the same tags and gets a consistent view.
 
-The first consumer of the namespace is the [Vulnerability Reporting extension](../5-integrations/extensions/limacharlie/vulnerability-reporting.md), which uses `lc:asset:criticality:*` to drive risk scoring and SLA windows. Other surfaces will adopt the same parser as they need asset context.
+The first consumer of the namespace is the [Vulnerability Reporting extension](../5-integrations/extensions/limacharlie/vulnerability-reporting.md), which uses `lc:asset:criticality:*` to drive risk scoring. Other surfaces will adopt the same parser as they need asset context.
 
 ## Why tags
 
@@ -16,12 +16,12 @@ Adding a new sensor-model field for asset metadata would require schema changes,
 
 ## Schema
 
-The namespace defines six tag prefixes. The value follows the prefix as a third colon-separated segment.
+The namespace defines six tag prefixes. The value follows the prefix as the fourth colon-separated segment.
 
 | Tag | Values | Cardinality | Purpose |
 |---|---|---|---|
-| `lc:asset:criticality:<v>` | `critical`, `high`, `medium`, `low` | Singleton | Asset importance. Used as a risk-score multiplier and to drive priority sort and SLA windows. |
-| `lc:asset:exposure:<v>` | `internet-facing`, `dmz`, `internal` | Singleton | Network reachability. Feeds risk scoring and filter chips. |
+| `lc:asset:criticality:<v>` | `critical`, `high`, `medium`, `low` | Singleton | Asset importance. Used as a risk-score multiplier and to drive priority sort. |
+| `lc:asset:exposure:<v>` | `internet-facing`, `dmz`, `internal` | Singleton | Network reachability. Feeds filter chips. It does not change the risk score. |
 | `lc:asset:env:<v>` | `prod`, `staging`, `dev`, `test` | Singleton | Environment for filtering and suppression scoping. |
 | `lc:asset:owner:<v>` | Free text | Singleton | Routing target for assignment / paging (e.g. a team name, an email, a Slack handle). |
 | `lc:asset:compliance:<v>` | Free text (e.g. `pci`, `hipaa`, `sox`, `gdpr`) | Multi-value | Compliance regimes the asset is subject to. A sensor can carry several at once. |
@@ -29,7 +29,7 @@ The namespace defines six tag prefixes. The value follows the prefix as a third 
 
 ### Validation rules
 
-The closed-set fields (`criticality`, `exposure`, `env`) only accept the values listed above. Tags with malformed or unknown values for those fields are dropped by the parser — this prevents typos like `lc:asset:criticality:hi` from creating a phantom bucket in dashboards or SLAs.
+The closed-set fields (`criticality`, `exposure`, `env`) only accept the values listed above. Tags with malformed or unknown values for those fields are dropped by the parser — this prevents typos like `lc:asset:criticality:hi` from creating a phantom bucket in dashboards.
 
 `owner` and `compliance` accept any non-empty value after the prefix.
 
@@ -39,7 +39,7 @@ If a sensor carries multiple tags for the same singleton field (for example, bot
 
 ## Applying tags
 
-Use the [`limacharlie` CLI](../6-developer-guide/cli.md) (or the API equivalents documented in [Sensor Tags](sensor-tags.md)).
+Use the [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) (or the API equivalents documented in [Sensor Tags](sensor-tags.md)).
 
 ### Tag a single sensor
 
@@ -123,7 +123,7 @@ Today the override is exposed by the Vulnerability Reporting extension as a `cri
 
 The mapping is consulted only when no canonical `lc:asset:criticality:*` tag is present on the sensor. Explicit canonical tags always win, so an org can migrate gradually: leave the override map in place, start applying canonical tags to the most important assets, and remove the override entries as coverage grows.
 
-Override values must be one of the four canonical buckets; any other value is silently ignored at read time and rejected when the configuration is written.
+Override values must be one of the four canonical buckets; any other value is silently ignored at read time and rejected when the configuration is written. The override changes the criticality shown and filtered on, not the LC Risk score. To change a host's score, apply the canonical tag.
 
 Other surfaces will adopt the same override pattern (or its equivalent) as they consume the namespace.
 
@@ -146,4 +146,4 @@ Driven by `limacharlie tag mass-add` calls keyed off existing infrastructure tag
 - [Sensor Tags](sensor-tags.md) — General tagging mechanism and API surface
 - [Sensor Selector Expressions](../8-reference/sensor-selector-expressions.md) — Selector syntax used by mass-add
 - [Vulnerability Reporting Extension](../5-integrations/extensions/limacharlie/vulnerability-reporting.md) — First consumer of the namespace
-- [`limacharlie` CLI](../6-developer-guide/cli.md) — `tag add` / `tag mass-add` reference
+- [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) — `tag add` / `tag mass-add` reference

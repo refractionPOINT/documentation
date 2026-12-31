@@ -27,11 +27,15 @@ Adapter Type: `threatlocker`
 | `instance` | yes* | ThreatLocker instance letter (`b`, `c`, …, `g`, `h`, …). *Required unless `base_url` is set. |
 | `base_url` | no | Full API root override, e.g. `https://portalapi.g.threatlocker.com/portalapi`. Use to point the adapter at a non-standard endpoint; otherwise prefer `instance`. |
 | `managed_organization_id` | no | UUID of the managed (child) organization. Sent as the `managedOrganizationId` header — used by MSP **parent** tokens to scope every request to a specific child tenant. |
+| `include_child_organizations` | no | Set to `true` when the token belongs to a parent organization and you want the data of its child organizations. With it off, a parent token returns no approval requests and the `unified_audit` feed can fail. Default `false`. Applies to the default feeds only. |
+| `collect_approval_requests` / `collect_unified_audit` / `collect_system_audit` | no | Set one to `false` to turn off that default feed. All are on by default and at least one must stay on. Ignored when `feeds` is set. |
 | `feeds` | no | List of feeds to poll (see [Feed fields](#feed-fields) below). When omitted the adapter polls the three default feeds described under [Default feeds](#default-feeds). |
 | `page_size` | no | Records per page. Default `100`, maximum `1000`. |
 | `poll_interval` | no | Wait between polls of a feed, as a Go duration in **nanoseconds**. Default `60000000000` (1 minute). |
 | `dedupe_ttl` | no | How long a record id is remembered to suppress re-shipping. Default 7 days. |
 | `retry_base_delay` / `max_retry_delay` / `max_retry_attempts` | no | Transient-failure retry tuning. |
+
+Write durations, including a feed's `window`, as integers in nanoseconds on the command line and in a Cloud Adapter or [External Adapter](../cloud-managed.md) record. In a local YAML configuration file, write them as strings such as `5m`: plain integers are rejected there.
 
 ### Feed fields
 
@@ -47,7 +51,7 @@ Each entry in `feeds` describes one ThreatLocker `*GetByParameters` endpoint to 
 | `timestamp_field` | no | Path to the record's event time, supports `/`-separated nested paths. Default `dateTime`. |
 | `id_field` | no | Path to the record's stable identifier, used for deduplication. Falls back to common id fields, then a content hash. |
 | `max_pages` | no | Caps pages fetched per poll. Default `100`. |
-| `window` | no | When set (e.g. `5m`), rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
+| `window` | no | A duration in **nanoseconds**, e.g. `300000000000` for 5 minutes (`5m` in a local YAML configuration file). When set, rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
 | `start_date_field` / `end_date_field` | no | Override the request-body field names used by `window`. Defaults: `startDate` / `endDate`. |
 
 ### Default feeds
@@ -70,13 +74,13 @@ Create an API token under **Portal → Administration → API Users** in the Thr
 
 ThreatLocker hosts each tenant on one of several lettered instances (`b`, `c`, `d`, …, `g`, `h`, …) and API tokens are scoped to the instance that minted them. To find yours, open the ThreatLocker Portal, click the **Help** button in the top-right corner of any page, and read the letter in parentheses next to **ThreatLocker Access** (e.g. `ThreatLocker Access (C)` → `instance: c`).
 
-> ⚠️ **A token from one instance returns `403 TOKEN_REVOKED` on every other instance** — the API does not distinguish "wrong instance" from a genuinely revoked token. If you are confident the token is active and still see `TOKEN_REVOKED`, double-check the instance letter before assuming the token was revoked. An authentication failure stops the adapter so the misconfiguration is surfaced loudly.
+> ⚠️ **A token from one instance returns `403 TOKEN_REVOKED` on every other instance** — the API does not distinguish "wrong instance" from a genuinely revoked token. If you are confident the token is active and still see `TOKEN_REVOKED`, double-check the instance letter before assuming the token was revoked. The adapter logs a warning that names the instance setting each time ThreatLocker rejects the token.
 
 ## How polling works
 
 On every poll the adapter walks a feed's pages (`pageNumber` / `pageSize`) until the result set is exhausted (a short or empty page) or the feed's `max_pages` cap is reached. An in-memory deduper, keyed per feed, guarantees each record is shipped to LimaCharlie exactly once even though pages are re-fetched on every poll.
 
-Transient API failures (HTTP 5xx, 429, network errors) are retried with exponential backoff. An authentication failure (401/403) stops the adapter rather than burning the token via repeated retries.
+Transient API failures (HTTP 5xx, 429, network errors) are retried with exponential backoff. An authentication failure (401/403) is not retried right away: the adapter logs a warning, skips that poll and tries again at the next one. It keeps running, so check its log if no events arrive.
 
 The adapter deliberately re-walks every page rather than stopping at the first page of already-seen records: the Portal API paginates by offset over a live, mutable list, so a record can shift across a page boundary between two page fetches. Re-walking costs more requests but is correct.
 
@@ -119,7 +123,6 @@ threatlocker:
     platform: "json"
     sensor_seed_key: "threatlocker-sensor"
     mapping:
-      event_type_path: "_lc_threatlocker_feed"
       event_time_path: "dateTime"
     indexing: []
 ```
@@ -143,7 +146,7 @@ threatlocker:
       id_field: approvalRequestId
     - name: unified_audit
       url: ActionLog/ActionLogGetByParametersV2
-      window: 5m
+      window: 300000000000   # 5 minutes, in nanoseconds (5m in a local YAML file)
       parameters:
         paramsFieldsDto: []
         groupBys: []
@@ -155,7 +158,7 @@ threatlocker:
       id_field: actionLogId
     - name: system_audit
       url: SystemAudit/SystemAuditGetByParameters
-      window: 5m
+      window: 300000000000   # 5 minutes, in nanoseconds (5m in a local YAML file)
       parameters:
         viewChildOrganizations: false
       id_field: systemAuditId
@@ -184,18 +187,28 @@ Pick or create an Installation Key for this adapter, then fill in:
 | API Key | ThreatLocker Portal API token (from *Administration → API Users*). |
 | Instance | Single instance letter from *Help → ThreatLocker Access (X)*, e.g. `g`. |
 | Managed Organization ID | *(optional)* Child-tenant UUID for MSP parent tokens. |
-| Feeds | *(optional)* JSON / YAML array of custom feeds. Leave empty to use the three defaults. |
+| Base URL | *(optional)* Full API root, instead of the instance letter. |
+| Include child organizations | *(optional)* Turn on for a parent (MSP) token to collect the child organizations' data. |
+| Collect approval requests, unified audit, system audit | *(optional)* Turn off any of the three default feeds. |
+
+This form cannot set [custom feeds](#custom-feeds). Add them to the adapter's configuration instead.
 
 Click `Complete Cloud Installation`. LimaCharlie will authenticate against the Portal and begin polling.
 
 ## Sample Rule
 
-The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit` — so D&R rules can route directly on the feed:
+The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit`, so D&R rules can route directly on the feed.
+
+This is the case with `platform: json`. With `platform: threatlocker`, which adapters created in the web app use, the type also carries the status or action, such as `approval_request.pending` or `unified_audit.execute`. The rule below matches both:
 
 ```yaml
 # Detection — flag every new pending approval request so an AI agent
 # can pick it up and call the ext-threatlocker enrichment actions.
-event: approval_request
+events:
+  - approval_request           # platform: json
+  - approval_request.pending   # platform: threatlocker
+op: exists
+path: event/approvalRequestId
 
 # Response
 - action: report

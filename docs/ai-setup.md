@@ -86,7 +86,7 @@ Pick the best path and tell the person which one in a sentence.
 Then find out where you are running, because it changes what is possible:
 
 - On the person's own computer, you can run the sign-in and can install a sensor on this machine. On macOS, an older system Python or a missing `pipx` is common. Follow the [CLI quick start](6-developer-guide/cli-quickstart.md) for the operating system, and run `pipx ensurepath` and open a new shell if `limacharlie` is not found after the install.
-- In a cloud sandbox or a remote machine, the CLI sign-in cannot finish, because the browser redirects to `localhost` on the machine that runs the command. Use MCP sign-in, or have the person run the sign-in command on their own computer. You also cannot install a sensor on the person's own computer from there, so give them the install steps instead.
+- In a cloud sandbox or a remote machine, the browser cannot reach the CLI, because it redirects to `localhost` on the machine that runs the command. If the person has their own interactive terminal on that machine, they can run the sign-in there with `--no-browser` and paste the final browser address into it (see [Sign in on a remote computer](6-developer-guide/cli-quickstart.md#sign-in-on-a-remote-computer)). Otherwise use MCP sign-in, or have the person run the sign-in command on their own computer. You also cannot install a sensor on the person's own computer from there, so give them the install steps instead.
 - Some assistants run commands in a restricted sandbox that blocks the network and writes outside the working folder. The CLI install and the sign-in need both: they write to `~/.local` and `~/.limacharlie.d`. If a command fails for that reason, tell the person in plain words what to allow, for example approving that one command outside the sandbox, and let them decide.
 
 ### Step 2: Account and organization
@@ -108,7 +108,7 @@ limacharlie auth list-orgs --output yaml
 limacharlie auth signup --provider google --org-name "NAME"
 ```
 
-This opens the browser, signs the person in, creates the account and an organization, and saves the sign-in. Use `--provider microsoft` for Microsoft. With `--no-browser` the command prints a URL for the person to open. That browser must run on the same computer as the command. The sign-in is the person's job: tell them to choose their account and approve.
+This opens the browser, signs the person in, creates the account and an organization, and saves the sign-in. Use `--provider microsoft` for Microsoft. With `--no-browser` the command prints a URL for the person to open. If that browser is on another computer, the last page does not load: the person copies its full address and pastes it into the terminal that runs the command. That terminal must be interactive, and pasting does not work when the command runs on Windows. The sign-in is the person's job: tell them to choose their account and approve.
 
 Do not rely on the command's text to know it worked. It does not always say that the organization was created, and it does not always select the new organization as the default. Look for the organization by name, wait a few seconds between tries for up to a few minutes while the person signs in, and then select it yourself. A new organization has a name nobody else has, so the match is exact:
 
@@ -142,8 +142,8 @@ Read these pages when you need the details, and quote only what they say:
 - The free tier gives full platform functionality for up to **two sensors**, and the [billing FAQ](8-reference/faq/billing.md) says add-ons are free on it. See also the [Quickstart](1-getting-started/quickstart.md). The [MSSP walkthrough](1-getting-started/mssp-walkthrough.md#create-your-control-organization-first) says no credit card is needed until you go beyond two EDR sensors or enable a paid extension.
 - Cloud Security has a perpetual free tier with limits on user accounts, resources and connections. See [Free tier and limits](cloud-security/free-tier.md).
 - Email Security protects up to 10 mailboxes at no charge on the free tier. See [Security product billing](7-administration/billing/security-products.md).
-- Adapters, the connectors that bring in logs from other services, can bill by data volume. Check the [billing FAQ](8-reference/faq/billing.md) and the pricing page before you connect several, and run `limacharlie billing status` to see the plan.
-- A third computer normally needs a paid sensor quota (some sensor types count as a fraction of a sensor). Per the billing FAQ, a sensor that tries to connect when the quota is full is told to go away and retry later, so it is not enrolled. Raising the quota above 2 also ends the Email Security (10 mailboxes) and Cloud Security free allowances, and every protected mailbox is then billed. Say so before the person decides. Raising the quota is their decision, never yours. When they deploy through Intune or Jamf, scope the first push to a small pilot group so they do not hit the limit.
+- Adapters, the connectors that bring in logs from other services, can bill by data volume ([[price:telemetry]] per GB received at list price). Check the [billing FAQ](8-reference/faq/billing.md) and the pricing page before you connect several, and run `limacharlie billing status` to see the plan.
+- A third computer normally needs a paid sensor quota (some sensor types count as a fraction of a sensor). A quota of 3 or more bills every sensor, at [[price:edr]] per endpoint per month at list price. Per the billing FAQ, a sensor that tries to connect when the quota is full is told to go away and retry later, so it is not enrolled. Raising the quota above 2 also ends the Email Security (10 mailboxes) and Cloud Security free allowances, and every protected mailbox is then billed. Say so before the person decides. Raising the quota is their decision, never yours. When they deploy through Intune or Jamf, scope the first push to a small pilot group so they do not hit the limit.
 - The docs do not say whether adapters count against the two free sensors. After the first adapter, run `limacharlie org info --output yaml` and `limacharlie billing status`, or ask the person to look at the Billing page, and report what you see.
 
 ### Step 3: Learn what they run
@@ -258,7 +258,7 @@ Do not call a step done until you have seen evidence. After each item:
 | --- | --- |
 | Sensor | `limacharlie sensor list --online --output yaml` lists the host. |
 | Adapter | `limacharlie cloud-adapter sensors --key <name>` returns a sensor, and `limacharlie sensor list --output yaml` shows its platform. |
-| Data flowing | `sensor list` is usually enough. If you also want to see events, tell the person that searches are metered (billed by the amount of data evaluated, per the [query console page](4-data-queries/query-console-ui.md)), keep the window short, such as the last 15 minutes, and ask first. Use `limacharlie ai generate-query`, then `limacharlie search validate`, then `limacharlie search run --start <ts> --end <ts>`. Do not write the query text yourself, and compute timestamps with `date +%s`, never by hand. |
+| Data flowing | `sensor list` is usually enough. If you also want to see events, tell the person that searches are metered (billed by the amount of data evaluated, [[price:replay]] per million events at list price, per the [query console page](4-data-queries/query-console-ui.md)), keep the window short, such as the last 15 minutes, and ask first. Use `limacharlie ai generate-query`, then `limacharlie search validate`, then `limacharlie search run --start <ts> --end <ts>`. Do not write the query text yourself, and compute timestamps with `date +%s`, never by hand. |
 | Cloud Security | `limacharlie cloudsec scan-status --provider <provider>` shows a completed sweep with no error. |
 | Email Security | `limacharlie mailsec coverage` shows the mailboxes protected. |
 
@@ -329,11 +329,11 @@ If you only have chat, send the person to these places in [app.limacharlie.io](h
 | Subscribe to Cloud Security or Email Security | **Extensions**, then the product's page and **Subscribe** |
 | Add an adapter | **Sensors**, then **Add Sensor**, and choose the adapter type |
 | Store a credential | **Organization Settings**, then **Secrets Manager** |
-| Add detection rules | **Automation**, then **Rules**, then **Add Rule** |
+| Add detection rules | **Automation**, then **D&R Rules**, then **New Rule** |
 | Send alerts elsewhere | **Outputs**, then **Add Output** |
 | See alerts | **Detections** |
 
-Ask the person to read back what they see, such as the sensor name and its status, since you cannot check it yourself. For the safe test detection, they create a rule on the Rules screen with the same two parts.
+Ask the person to read back what they see, such as the sensor name and its status, since you cannot check it yourself. For the safe test detection, they create a rule on the **D&R Rules** screen with the same two parts.
 
 ### When something goes wrong
 

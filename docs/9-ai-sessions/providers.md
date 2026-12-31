@@ -11,7 +11,12 @@ Supported providers:
 | Google Gemini | `google` | Google AI Studio API key, or a Vertex AI service account | `gemini-3.7-flash` |
 | OpenRouter | `openrouter` | OpenRouter API key | `openai/gpt-5-mini` |
 
-Everything on this page applies to **user sessions** (the AI Terminal and user-owned chats). Organization-owned agents started from D&R rules or `ai_agent` Hive records run on Claude by default; the [`ai start-session`](cli.md#limacharlie-ai-start-session) CLI's `--provider` and `--credential` overrides can launch a record's agent on any of the providers above, while storing the provider choice on the record itself is still rolling out. See [D&R-Driven Sessions](dr-sessions.md), and [Alternative AI Providers](alternative-providers.md) for running Claude through AWS Bedrock or Google Cloud Vertex AI.
+The managed Claude default is Claude Opus 5.6. SOC Bots with no model set use it too. On AWS Bedrock the [default can differ](alternative-providers.md#default-opus-model-on-bedrock).
+
+!!! note "Anthropic API keys with zero data retention"
+    Claude Opus 5.6 requires 30-day data retention at Anthropic, unless Anthropic has approved your organization to use it with zero data retention. Without that approval, sessions that name no model or use `opus` fail with an error from Anthropic. Set the model to `claude-opus-5-5`, which does not have this requirement.
+
+Everything on this page applies to **user sessions** (the AI Terminal and user-owned chats). Organization-owned agents started from D&R rules or `ai_agent` Hive records run on Claude by default. To run one on another provider, set `provider` and `credentials` on the record. The [`ai start-session`](cli.md#limacharlie-ai-start-session) CLI's `--provider` and `--credential` options override them for a single run. See [D&R-Driven Sessions](dr-sessions.md), and [Alternative AI Providers](alternative-providers.md) for running Claude through AWS Bedrock or Google Cloud Vertex AI.
 
 Credentials are bring-your-own-key: LimaCharlie stores them encrypted, bound to your user identity, and uses them only to run your sessions. You are billed directly by the provider. You can connect several providers at the same time and pick one per session profile.
 
@@ -155,14 +160,14 @@ Reasoning effort sets how long the model thinks before it answers. Higher levels
 | Extra high | `xhigh` |
 | Max | `max` |
 
-Leave it unset to keep the model's own default, which is how every session behaved before the setting existed. Any other value is rejected with `400`.
+Leave it unset to keep the model's own default, which is how every session behaved before the setting existed. The [defaults below](#default-effort-when-you-set-none) say what that is for each Claude model. Any other value is rejected with `400`.
 
 Where to set it:
 
 - On a [session profile](user-sessions.md#profile-options) (`effort`), used by every session started from that profile.
 - On a single user session, with `effort` on [`POST /v1/sessions`](api-reference.md#create-session) or `--effort` on [`limacharlie ai chat`](cli.md#limacharlie-ai-chat). This overrides the profile's level for that session.
 - On a [SOC bot](soc-bots.md#your-own-bots-and-groups), in its **Advanced configuration**.
-- On an API session, as `effort` inside the inline `profile` of `POST /v1/api/sessions`, or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
+- On an API session, as `effort` inside the inline `profile` of [`POST /v1/api/sessions`](api-reference.md#create-organization-session), or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
 - On an [`ai_agent` Hive record](dr-sessions.md#ai-agent-record-fields) (`effort`), used by every session started from the record: the [`start ai agent`](dr-sessions.md#the-start-ai-agent-action) D&R action in definition mode, `limacharlie ai start-session --definition`, and the console's agent runs. An [inline profile](dr-sessions.md#inline-profile) in a D&R rule takes `effort` as well. A record with any other value is refused when you save it. The `ask ai` operator ignores the field.
 
 The level is fixed for the session's life: a session resumed from hibernation keeps it. A [fork](api-reference.md#fork-session) takes its level from the same place as its model, which is the fork's profile for Claude sessions and the source session for other providers.
@@ -179,13 +184,37 @@ The level is fixed for the session's life: a session resumed from hibernation ke
 
 The rule on every provider is to step down, never fail: when the model does not support the chosen level, the session uses the nearest lower level it supports, and when the model has no reasoning setting at all, the session runs at the model's default. The session does not fail because of the level.
 
+### Default effort when you set none
+
+When you set no effort, the model runs at its own default. AI Sessions run Claude through the Claude CLI, which sends the model's default level explicitly. These are the levels it sends:
+
+| Model | Default effort |
+|-------|----------------|
+| Claude Fable 5 and Fable 5.1 | `high` |
+| Claude Opus 5.6 (the `opus` alias) | `medium` |
+| Claude Opus 5.5 | `medium` |
+| Claude Opus 5 | `high` |
+| Claude Opus 4.8 | `high` |
+| Claude Opus 4.7 | `xhigh` |
+| Claude Opus 4.6 | `high` |
+| Claude Sonnet 5.5 (the `sonnet` alias) | `medium` |
+| Claude Sonnet 5 | `high` |
+| Claude Sonnet 4.6 | `high` |
+| Claude Haiku 5.5 | `medium` |
+| Claude Haiku 4.5 (the `haiku` alias) | none sent |
+
+Claude Sonnet 5.5 defaults to `medium` here. The raw Claude API defaults to `high` for the same model, so a session you run through AI Sessions thinks less by default than a direct API call does. Set `effort: high` to match it. Models not in the table, and model IDs the runner does not recognize, report no level.
+
+The level that ran is on every ended session that sent one: `effort` in the [`ai_session_ended` event](session-ended-event.md#model-and-effort) and `applied_effort` in the [organization sessions API](api-reference.md#list-organization-sessions).
+
 ### What the session reports
 
-When a session has a reasoning effort, it posts a note in its activity saying what was applied when it starts, and again after a resume. A session without one posts nothing.
+When a session requests a reasoning effort, or the model has a default level that is sent, it posts a note in its activity saying what was applied when it starts, and again after a resume. A session that requests no level on a model with no effort setting posts nothing.
 
 | `system` subtype | Fields in `data` | When |
 |------------------|------------------|------|
 | `effort_set` | `effort`, `model` | The level was sent as chosen. The message reads, for example, "Reasoning effort: High". |
+| `effort_default` | `effort`, `model` | No level was set and the model has a default, which was sent. |
 | `effort_adjusted` | `requested`, `effort`, `model`, `reason` | The model lacks the chosen level, so a lower one was sent, for example "Extra high reasoning effort isn't available on this model; using High." |
 | `effort_skipped` | `requested`, `model`, `reason` | The model takes no reasoning setting, or the provider refused every level, so nothing was sent and the model runs at its default. |
 

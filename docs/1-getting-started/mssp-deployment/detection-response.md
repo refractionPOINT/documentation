@@ -1,5 +1,5 @@
 ---
-description: How an MSSP should build, tune, test and roll out detection and response across many tenants, with managed rulesets, false-positive rules, replay, shared threat intel, Cases as the shared queue, response actions and the Investigation Engine.
+description: How an MSSP should build, tune, test and roll out detection and response across many tenants, with managed rulesets, false-positive rules, replay, shared threat intel, Cases as the shared queue and response actions.
 ---
 
 # Detection and Response
@@ -36,7 +36,7 @@ Start every tenant with the Soteria rulesets that match what it runs:
 
 You can't read or edit Soteria's rules, so they are a baseline, not your detection content. Put your own on top (next section). Other managed sources exist for specific needs: the [Community Rules](../../3-detection-response/managed-rulesets/community-rules.md) library for one-off additions, and the [Sigma converter](../../3-detection-response/managed-rulesets/sigma-converter.md) if you already hold Sigma rules you want to translate.
 
-Each managed ruleset has its own subscription terms. The Soteria EDR rules bill per endpoint per month. Check each marketplace listing and the [pricing page](https://limacharlie.io/pricing).
+Each managed ruleset has its own subscription terms. At list price, the Soteria EDR rules cost [[price:soteria_edr_rules]] per endpoint per month, and the Soteria AWS and Microsoft 365 rules [[price:soteria_aws_rules]] and [[price:soteria_m365_rules]] per organization per month. The [Pricing API](../../7-administration/billing/pricing-api.md) returns the prices that apply to you.
 
 ### Your own rules
 
@@ -58,7 +58,7 @@ A change to `global/` reaches every tenant that includes it on the next pull, so
 
 - **Unit tests.** A rule record can carry a `tests` block of events that should and should not match. LimaCharlie runs them when the rule is created or updated and refuses the rule if one fails. Stateful rules cannot carry tests. See [Unit tests](../../3-detection-response/unit-tests.md).
 - **Sample events.** `limacharlie dr test --input-file rule.yaml --events samples.json` runs a rule over a file of events you keep next to it.
-- **Replay.** `limacharlie replay run` runs a rule over a tenant's past events. Replay is billed per event evaluated. See [Replay](../../5-integrations/services/replay.md) and the walkthrough's [replay commands](../mssp-walkthrough.md#step-7-replay-against-historical-data-before-you-trust-it).
+- **Replay.** `limacharlie replay run` runs a rule over a tenant's past events. Replay is billed per event evaluated, [[price:replay]] per million events at list price. See [Replay](../../5-integrations/services/replay.md) and the walkthrough's [replay commands](../mssp-walkthrough.md#step-7-replay-against-historical-data-before-you-trust-it).
 - **Pull requests.** Run both in your repository's CI, and merge only when they pass. The [IaC tutorial](../mssp-iac-tutorial.md#step-10-run-changes-through-pull-requests) shows the pull request flow and a structure check; add the rule tests to that CI job yourself.
 
 ## Threat intel, shared across products
@@ -77,7 +77,7 @@ The walkthrough's [threat intelligence part](../mssp-walkthrough.md#part-13-thre
 
 ## Cases: the shared queue
 
-[Cases](../../5-integrations/extensions/limacharlie/cases.md) is the queue your analysts and agents work from. It is billed as a flat fee per organization per month, with no per-endpoint charge.
+[Cases](../../5-integrations/extensions/limacharlie/cases.md) is the queue your analysts and agents work from. It is billed as a flat fee of [[price:cases]] per organization per month at list price, with no per-endpoint charge.
 
 In the default `all` ingestion mode, a rule the extension installs forwards the tenant's detections to Cases, whatever product produced them (internal categories starting with `__` are left out). In `tailored` mode, only detections a D&R rule forwards with the `ingest_detection` action become cases. Pick `tailored` when a tenant produces detections you want to keep but not triage. [Auto-grouping](../../5-integrations/extensions/limacharlie/cases.md#auto-grouping) is on by default. Detections from the same sensor within a 24-hour sliding window join one case, and a matching case that was already resolved or closed is reopened rather than a new one opened. Set the grouping key and window in the template.
 
@@ -91,9 +91,10 @@ What feeds the queue:
 | Application Control | Four managed alert rules, off by default |
 | Vulnerability Reporting | A rule you write on `vuln_finding.*` events |
 | Host Posture (coming soon) | A shipped rule that reports each finding |
-| Deception (coming soon) | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
+| Deception | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
+| Mitigations | A shipped rule that raises `mitigation-event` for most per-host events, filed under the host and the mitigation |
 
-Cases has severity mapping, SLA targets, assignees, merging, notes, a dashboard and a summary report. Set the severity mapping, SLAs and `retention_days` in your onboarding script. Cases sends case events (creation, status changes, assignments, notes) to the organization's webhook adapter. Add that adapter in your template, and a D&R rule can react to a new case: start an AI agent, run a playbook, notify a channel. See [Webhook notifications](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
+Cases has severity mapping, SLA targets, assignees, merging, notes, a dashboard and a summary report. Set the severity mapping and `retention_days` in the `ext-cases` record of your template, and the SLA targets through the Cases API in your onboarding script. Cases sends case events (creation, status changes, assignments, notes) to the organization's webhook adapter. Add that adapter in your template, and a D&R rule can react to a new case: start an AI agent, run a playbook, notify a channel. See [Webhook notifications](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 Two limits to plan around: Cases accepts up to 100 detections per minute per organization (fewer on the free tier), and a case's entities are added by people, agents or the API, not extracted automatically. [Cross-case entity search](../../5-integrations/extensions/limacharlie/cases.md#cross-case-entity-search) finds only what was attached.
 
@@ -114,7 +115,6 @@ flowchart LR
     RULE --> PB["Playbook<br/>(extension request)"]
     RULE --> AI["AI agent<br/>(start ai agent)"]
     RULE --> OUT["Tailored output<br/>(chat, webhook)"]
-    RULE --> IE["Investigation Engine<br/>(coming soon)"]
     RULE -->|"destructive step"| FB["Feedback extension<br/>asks a person in chat"]
     FB --> HAND["Playbook or handler<br/>checks for approved"]
     HAND --> DEST["Destructive step"]
@@ -135,24 +135,3 @@ The [response actions](../../8-reference/response-actions.md) an MSSP uses most:
 Response actions act on the sensor the event came from. For an event from a mailbox, a firewall or the Cloud Security adapter, that is not the machine you want to act on. [What the products do together](synergy.md) shows how to reach the right host.
 
 For destructive steps, put a person in the loop. The [Feedback extension](../../5-integrations/extensions/limacharlie/feedback.md) sends an approval request to chat and forwards the answer to a playbook or another handler. The handler receives every answer, a denial and the timeout choice included, so it must check for `approved` before it takes the destructive step. See [Human-in-the-loop response](../../5-integrations/tutorials/human-in-the-loop-response.md).
-
-## Investigation Engine (coming soon)
-
-The Investigation Engine is not generally available yet, and most of its documentation is not published.
-
-<!-- TODO(link): Investigation Engine -> ../../investigation-engine/index.md -->
-
-It investigates a detection or a case by following a plan template: it runs the plan's checks, in parallel where it can, stops when a rule in the template decides, and writes the result to the case. The rules your team writes make the decisions. AI answers focused questions inside the plan, and decides alone only where your policy allows it.
-
-What it may do is declared in an [`investigation_policy` record](../../7-administration/config-hive/investigation-policy.md). Each class of action has one of four modes:
-
-| Mode | Behaviour |
-| --- | --- |
-| `off` | The engine does not propose it |
-| `suggest` | The engine records what it would do and does nothing |
-| `approve` | The engine asks for approval and acts only on a yes before the deadline |
-| `auto` | The engine acts when the policy's limits, confidence, permissions and evidence checks pass; otherwise it holds the action as a suggestion |
-
-Nothing in the engine changes these modes on its own: no history, score or sampling promotes an action. The console's pause writes a policy record that caps every class at `approve`: investigations keep running, and nothing acts without a person's yes. Policies and plan templates are records, so Git Sync rolls them out; see [Investigation policies and plans](../../5-integrations/extensions/limacharlie/git-sync.md#investigation-policies-and-plans). An investigation starts without a person only from a D&R rule.
-
-For a new tenant, start with `close.false_positive` on `suggest` and every eradication action on `approve`, read what the engine would have done on real cases, then move the classes you trust to `auto`.

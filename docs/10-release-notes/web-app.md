@@ -5,6 +5,198 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-23
+
+### Web App 6.7.5
+
+Phone layouts for Cases, service support and internet exposure in Crypto Readiness, rule tests from historical scan hits, path-based Deception readers on Windows and macOS, and notices when access scopes may hide results.
+
+#### New Features
+
+- **Cases on phones**: the Overview, the case list and the case page have a phone layout. The list shows open cases as cards, newest first, with a "Load more" button.
+- **Crypto Readiness**:
+  - The network worklist says whether each of your services supports post-quantum key exchange, and lists the services that already use it.
+  - Internet-facing services, hosts and cloud resources are marked. New Exposure and Protocol filters narrow the lists.
+  - Services and connections that still use weak or deprecated crypto get a fix that names what is weak, such as the key exchange, host key, certificate, signature or cipher.
+- **D&R rules**: a hit in a historical scan can be saved as a test, either as "Should match" or as "False positive". False positive rules have the same choice, as "Right to suppress" or "Should not be suppressed".
+- **Deception**: approved readers on Windows and macOS can be recognized by program path, for programs in the system folders.
+- **Cloud Security**:
+  - Cloud Security pages, the printed report and Crypto Readiness say when your access scopes may hide some results.
+  - The Overview and the printed report say when their totals are earlier ones, and how old they are. The Overview updates when the new totals are ready.
+- **Mitigations**: web rules that match a file name ending or a string in a request header are shown in plain words, in the mitigation details and in the catalog update comparison.
+- **Vulnerabilities**: a host's page says when its last scan could not finish a package list, because findings kept from an earlier scan can be out of date.
+- **SOC Bots**: a new link opens your AI provider accounts. The bot form shows Claude Opus 5.6 as the default model for Anthropic.
+
+#### Bug Fixes
+
+- "Build D&R rule" on an event opens the rule editor instead of the testing window. The detection can be tested while the Response is still empty.
+- Saving a scan hit or an event as a test no longer overwrites existing tests that cannot be read.
+- Tables in Cases, Email Security, Cloud Security and Vulnerabilities keep the column widths you set.
+
+---
+
+## 2026-12-21
+
+### Web App 6.7.4
+
+A search palette for pages and organizations, pinned top-bar pages, your own sidebar menu presets, Network Control for every subscribed organization, Bedrock routing for SOC Bots, and clearer Code Security and Mitigations messages.
+
+#### New Features
+
+- **Search palette**: find console pages and organizations from the search field at the top of the sidebar, or with `/` or Cmd/Ctrl+K. Checkboxes choose whether to search pages, organizations or both. With an empty field, it lists your recent pages. Switching organizations keeps the open page.
+- **Top bar**: the console pages move into a section at the top of the profile menu. Pin up to 5 of them to keep them in the top bar. Organizations, Cloud Security Fleet, Deception, Cases and Help Center are pinned by default.
+- **Sidebar**: Save up to 10 menu presets of your own and switch between them from the menu at the top of the Pinned list. Customize menu has a Presets tab to apply or delete them, and "Hide the rest" hides every page that is not pinned.
+- **SOC Bots**: Claude bots with Bedrock credentials can choose the Bedrock routing for the main model in Advanced configuration. The choices depend on the saved AWS region.
+- **Network Control** is generally available. It shows for every organization subscribed to Application Control, for users with the `app_control.get` permission.
+- **Deception** no longer requires the Artifact extension. The sensor places decoy files itself.
+- **Mitigations** work without the Vulnerability Reporting extension. A banner explains that exposure data is unavailable, and mitigations can still be proposed to every host in scope or to named hosts.
+- **Vulnerabilities**: the affected-hosts table of a vulnerable package shows each host's fix version.
+- **Host Posture**: Overview, Hosts, Results by rule, Standards, Rules and Settings each have their own entry in the sidebar, in place of tabs.
+- **Page headers**: Investigations, Settings and AI Sessions use the shared page header. The REST API page opens the REST API tab of Access Management.
+- **Banners**: messages about the whole app or account, such as maintenance, app updates, MFA enrollment and past-due invoices, show in one strip at the very top of the page. Messages on pages share one alert style.
+- **Internationalization**: Cloud Security and Code Security menu labels and their search keywords are translated into all nine languages.
+
+#### Bug Fixes
+
+- The past-due invoice banner is no longer hidden behind the top navigation.
+- Code Security says when some container images could not be downloaded or scanned, instead of reading as healthy. It no longer suggests adding a registry login for private images outside Google registries.
+- The Cloud Security GitHub setup lists the organization Administration permission as optional. A compliance control that could not read some of its data says "Some data not read".
+- Mitigations say an enforced mitigation is "not counted as protected" on hosts where it may not hold, instead of "still reachable directly".
+- The AI Sessions profile form no longer changes a profile's provider unless you choose one. Picking "Anthropic (default)" resets the provider to the default.
+- Deleting an organization now says that work already underway may finish while cleanup continues in the background.
+- The AWS region hint in the AI credential forms lists London (`eu-west-2`).
+- The Lookup Manager description no longer lists retired feeds, and the Deception "Respond to a hit" help link points to the right section.
+
+---
+
+## 2026-12-16
+
+### Web App 6.7.3
+
+A shared page header across the console, automatic default-rule updates in Host Posture, safer extension subscribes, and clearer Cloud Security remediation messages.
+
+#### New Features
+
+- **Page headers**: console pages share one header with breadcrumbs, a switcher for the other pages in the same sidebar group, the docs link and a one-line description.
+- **Extensions**: subscribing to an extension lists every extension it needs, through the whole chain, in install order. Unsubscribing lists the subscribed extensions that depend on it. Email Security onboarding now subscribes the YARA extensions it needs.
+- **Host Posture**: a new Settings option keeps the installed default rules up to date automatically. New LimaCharlie rules are added and improved ones are updated, while rules the organization deleted, turned off or changed stay as they are. The Rules tab says when the rules are kept up to date automatically.
+- **Sidebar**:
+  - Host Posture is always listed. An organization that is not subscribed sees the subscribe page.
+  - Pinned pages keep their NEW and BETA badges.
+- **Cloud Security**: a remediation run, request or approval refused because a sensor is outside the person's access scopes now says why and who can help, instead of a raw reason or "Try again".
+
+#### Bug Fixes
+
+- Saving Host Posture Settings no longer removes configuration fields set through the API or infrastructure as code.
+- The Host Posture "Run a scan" sensor list and other dropdowns with two-line rows show their rows in full. The Artifacts source filter is wider and no longer moves the other filters.
+- Clicking Update Now in the app update banner shows the unsaved-changes prompt once, instead of after every reload.
+- A failed extension subscribe no longer leaves its toggle spinning, and closing the "Missing required extensions" dialog no longer subscribes the extension. The service-to-extension migration card shows an error with Retry when it cannot read the organization's subscriptions.
+
+---
+
+## 2026-12-14
+
+### Web App 6.7.2
+
+Running containers on Linux Sensor Overview, an Application Control card on Sensor Overview, OCI resource names in Cloud Security, Crypto Readiness band tabs, and a Host Posture notice for new rules.
+
+#### New Features
+
+- **Sensor Overview**:
+  - Linux sensors show their running containers, with a Refresh button. Kubernetes containers show their namespace and pod.
+  - A new controls card shows the Application Control policy that applies to the host, and can run a live check on the sensor.
+- **Host Posture**:
+  - The Rules tab says when the default rule pack has new or updated rules, with a button to review and install them.
+  - Hosts restricted by an access scope now explain which API keys an organization administrator adds to the scope so the host can be scanned.
+- **Cloud Security**: OCI resources show their names and compartment paths.
+- **Crypto Readiness**: each priority band has its own tab and link.
+
+#### Bug Fixes
+
+- Clicking AI in the sidebar opens the organization's AI Agents page again, instead of leaving the organization for SOC Bots.
+- The Sensor live feed shows a replayed event once.
+- Sensor Overview no longer loads the full sensor list before it shows the page.
+- The OCI policy report shows its tables.
+- Application Control on Linux: the policy toggle and row menu wait for a running change to finish, so a second click does not start another one.
+
+---
+
+## 2026-12-11
+
+### Web App 6.7.1
+
+Application Control on Linux, clearer Host Posture scan status, a notice for detections over the Cases limit, and Cloud Security and Crypto Readiness improvements.
+
+#### New Features
+
+- **Application Control on Linux**: Linux is now a policy platform. Choose it in the policy editor, and see it in the policies table and the compliance report. A policy with no platforms still means Windows and macOS, and the console now says so. Lockdown, install mode, and Observations also work on Linux hosts. The console asks before a change that moves Linux hosts into lockdown.
+- **Host Posture**:
+  - Each host shows where it stands with its scans: scanned, waiting for the sensor to come online, waiting for its answer, or needing a sensor update (5.4.4 or later). The reason and the next step are shown in the Hosts list and the host panel.
+  - The Overview has a scanning panel. It shows a running sweep's progress, or the last and next sweep, and counts hosts by scan status. Each count opens the filtered Hosts list.
+  - Hosts that an access scope keeps out of scans are marked "Can't scan: restricted by an access scope". The host panel names the scopes.
+- **Cases**: when an organization sends more detections than its Cases limit, a notice above the tabs shows how many did not become cases, with the limit and a link to the docs. The Overview and the exported report show the count for the period.
+- **Cloud Security**:
+  - The Risks worklist has a Resource type filter.
+  - AWS and Entra / Microsoft 365 connections accept an optional name that shows in your cloud audit logs.
+  - The finding's evidence chain folds stages that don't apply into one line, names the gaps in plain words, and lists each next step once.
+  - Misconfiguration findings list their members as affected resources.
+  - Compute instances are labeled "Virtual machine" everywhere.
+  - The "no fix" tooltip now covers scanners that report no fixed version published yet.
+- **Crypto Readiness**:
+  - Findings show one row per fix, with the full fix steps and commands.
+  - Cloud fixes name the provider, account, and region they were written for, and how many resources they cover.
+- **Routines**: owners can repair routines that are missing weekdays.
+
+#### Bug Fixes
+
+- The Assign cases field shows the full user list on focus, instead of after three typed letters.
+- The Cloud Security Findings to Cases recipe now creates cases. Rules installed by the earlier recipe show as Out of date, with an Update action.
+- OCI keyless sign-in accepts identity domain URLs that include a region.
+- The Host Posture "Install default rule pack" button works when there are no rules.
+- The Cloud Security Risks filters stay available when their counts fail to load.
+
+---
+
+## 2026-12-07
+
+### Web App 6.7.0
+
+A new Crypto Readiness page for post-quantum readiness, Oracle Cloud (OCI) in Cloud Security, an Onboard with AI option for new organizations, a Standards tab in Host Posture, and data retention usage estimates.
+
+#### New Features
+
+- **Crypto Readiness**: a new page lists post-quantum readiness findings from Vulnerabilities, Host Posture, Cloud Security, network traffic, and email in one list, most urgent first. Each host shows its algorithms. You can export the list as a CycloneDX 1.6 CBOM or as a CSV. Network and email worklists show which connections to upgrade and why.
+- **Post-quantum readiness in other pages**:
+  - Vulnerabilities has a new Crypto Readiness tab. It lists crypto libraries, tools, and OS TLS stacks that cannot use a post-quantum key exchange, or do not use one by default. Each finding explains the fix and gives a command to check it on the host. The sensor's Vulnerabilities page and the endpoint panel show the same findings per host.
+  - Email Security message details have a "Transport & signing crypto" section. It shows TLS details for each hop and the algorithms of DKIM and ARC signatures, with a fix for each weak one.
+  - The Cloud Security finding drawer shows post-quantum status and algorithm.
+- **Cloud Security: Oracle Cloud (OCI)**: connect OCI as the fourth cloud, with an API key or with keyless sign-in (identity propagation trust). The wizard shows the required policy and gives setup scripts for Linux, macOS, and Windows. Government and sovereign realms are supported, and "Open in OCI Console" opens the console of the right realm.
+- **Onboard with AI**: the product picker has a new "Onboard with AI" option. It creates the organization and a SOC Bot called "Onboarding Guide". The guide asks about your environment, proposes a plan, and sets up the free parts with you. It asks before anything that costs money. You need your own AI subscription or API key.
+- **Host Posture Standards**: the Standards tab shows each benchmark control as failing, with errors, passing, or not assessed. You can filter by framework, benchmark, and status, and export the list to CSV. Coverage is partial and is not a compliance attestation. Host Posture tabs also fit 1024 px screens, keep open detail panels in the URL, show plain errors with Retry, and say when hosts are waiting for their first scan.
+- **Email Security Hunt**: the page shows progress while a search runs, has a Cancel button, and keeps the search in a shareable URL. The time range defaults to the last 7 days. Links decoded from QR codes are labeled.
+- **SOC Bots**:
+  - A new Conversation history setting. "Summarize when idle" is the default and lowers AI cost. "Keep full history" keeps everything.
+  - In ready-made teams, the coordinator hands work to its specialists by default.
+  - Once you have a team, the ready-made team cards fold behind a "Create more teams" button.
+- **AI agents**: the agent form has new Effort, Task budget (tokens), and Fixed instructions fields. Max Budget explains how the token countdown works.
+- **AI Sessions**: ended sessions have a "Download full session" action. A notice shows when the transcript shows only the recent part. Read-only sessions are kept for 90 days.
+- **Prices**: prices and free allowances in the console come from the pricing API, so they always match current pricing.
+- **Sign-in**: GitHub and Microsoft users with an unverified email see the "Verify your email" screen instead of a generic error.
+- **Group invites**: adding someone without an account to a group creates the account and emails them a link to set a password.
+- **Just exploring**: the product picker offers the live demo and a free Academy course. Creating a sample organization is no longer offered.
+- **1Password adapter**: Events API v3 (OAuth) is the default. Legacy tokens still work until 1Password retires them on June 30, 2027.
+- **Query Console**: LCQL supports the SUM, AVG, MIN, MAX, SUM_UNIQUE, and AVG_UNIQUE aggregations.
+- **Cases**: the queue opens on New and In Progress cases.
+
+#### Bug Fixes
+
+- The Add organization picker on a group lists orgs you reach through other groups again.
+- LCQL queries with operators that take no value, such as `exists` or `is public address`, now parse when more terms follow.
+- The Security Graph draws grants blocked by a policy as blocked, and vertical labels no longer overlap.
+- The retired Exfil and Artifact Collection service pages are removed. Their old URLs open the Event Collection and Artifact Collection extension pages.
+
+---
+
 ## 2026-11-30
 
 ### Web App 6.6.11

@@ -21,10 +21,11 @@ Using the Replay API requires the [API key](../../7-administration/access/api-ke
 
 The returned data from the API contains the following:
 
-- `responses`: a list of the actions that would have been taken by the rule (like `report`, `task`, etc).
-- `num_evals`: a number of evaluation operations performed by the rule. This is a rough estimate of the performance of the rule.
-- `num_events`: the number of events that were replayed.
-- `eval_time`: the number of seconds it took to replay the data.
+- `did_match`: whether the rule matched at least one event.
+- `results`: a list of the actions that would have been taken by the rule (like `report`, `task`, etc).
+- `stats.n_proc`: the number of events that were replayed.
+- `stats.n_eval`: the number of evaluation operations performed by the rule. This is a rough estimate of the performance of the rule.
+- `stats.wall_time`: the number of seconds it took to replay the data.
 
 ```json
 {
@@ -86,19 +87,19 @@ We invite you to look at the command line usage itself, as the tool evolves.
 The Replay API is available to all DataCenter locations using a per-location URL.
  To get the appropriate URL for your organization, use the [`getOrgURLs` REST endpoint](https://api.limacharlie.io/static/swagger/#/Organizations/getOrgURLs) and look for the URL named `replay`.
 
-Having per-location URLs will allow us to guarantee that processing occurs within the geographical area you chose. Currently, some locations are NOT guaranteed to be in the same area due to the fact we are using the Google Cloud Run product which is not available globally. For these cases, processing is currently done in the United States, but as soon as it becomes available in your area, the processing will be moved transparently.
+Replay runs in each LimaCharlie location, so your data is processed in the geographical area you chose.
 
 Authentication to this API works with the same JWTs as the main limacharlie.io API.
 
-For this example, we will use the experimental datacenter's URL:
+The URL has this form, where `YOUR_REPLAY_HOST` is the `replay` URL of your organization:
 
-```python
-https://0651b4f82df0a29c.replay.limacharlie.io/
+```text
+https://YOUR_REPLAY_HOST/
 ```
 
 The API mainly works on a per-sensor basis, on a limited amount of time. Replaying for multiple sensors (or entire org), or longer time period is done through multiple parallel API calls. This multiplexing is taken care of by the Python CLI above.
 
-To query Replay, do a `POST` with a `Content-Type` header of `application-json` and with a JSON body like:
+To query Replay, do a `POST` with a `Content-Type` header of `application/json` and with a JSON body like:
 
 ```json
 {
@@ -119,19 +120,19 @@ To query Replay, do a `POST` with a `Content-Type` header of `application-json` 
       "end_time": 0      // end second epoch time to replay to
     },
     "events": [{}],       // literal list of events to replay
-    "stream": "" // defaults to events, can also be "audit" or "detect"
+    "stream": "" // defaults to "event", can also be "audit" or "detect"
   },
   "limit_event": 0,      // optional approximate number of events to process
   "limit_eval": 0,       // optional approximate number of operator evaluations to perform
   "trace": false,        // optional, if true add trace information to response, VERY VERBOSE
   "is_dry_run": false,   // optional, if true, an estimate of the total cost of the query will be returned
   "query": "",           // optional alternative way to describe a replay query as a LimaCharlie Query Language (LCQL) query.
-  "lookups": {}          // optional lookups used by rules with "op: lookup", see "Lookups in Replay" below
+  "lookups": {},         // optional lookups used by rules with "op: lookup", see "Lookups in Replay" below
+  "use_org_lookups": false // optional, if true, lookups the rule names that "lookups" does not supply are read from the Organization
 }
 ```
 
-Like the other endpoints you can also submit a `rule_name` in the URL query if you want
- to use an existing organization rule.
+To use an existing organization rule, set its name in `rule_source.rule_name`.
 
 You may also specify a `limit_event` and `limit_eval` parameter as integers. They will limit the number of events evaluated and the number of rule evaluations performed (approximately). A replay that reaches a limit stops there, so its results cover only part of the requested window (see [Partial results](#partial-results)).
 
@@ -171,14 +172,17 @@ For example, this `lookups` field supplies a lookup named `suspicious-domains`, 
 }
 ```
 
-Replay never reads your Organization's lookups. A rule's `hive://lookup/<name>` always resolves to the lookup of that name in the request's `lookups`, used exactly as given, even when the Organization has a lookup with the same name. This lets you test a lookup rule against sample indicators without creating or changing a lookup in your Organization.
+By default, Replay does not read your Organization's lookups. A rule's `hive://lookup/<name>` resolves to the lookup of that name in the request's `lookups`, used exactly as given, even when the Organization has a lookup with the same name. This lets you test a lookup rule against sample indicators without creating or changing a lookup in your Organization. A request can opt in to reading the lookups it does not supply from the Organization, see [Reading Your Organization's Lookups](#reading-your-organizations-lookups).
 
 The lookups in a request are intentionally immutable: they are fixed when the request is received, and they do not change while the rule is evaluated, however long the replay runs or however many workers it is spread across. This makes a replay reproducible. The same rule with the same lookups over the same events always gives the same results, whatever happens to your Organization's lookups in the meantime. It also means you provide all the static data a rule needs up front, so you can test a rule against exact indicators and compare runs while you change the rule.
 
-If the request has no `lookups` field, or the field does not contain a lookup the rule names, the rule fails to compile and the response's `error` contains:
+!!! tip "Prefer inline lookups for testing, replaying and reproducibility"
+    Supply lookups inline in the `lookups` field whenever you test or validate a rule, replay it to compare results across runs, or need a result someone else can reproduce later. Inline lookups are static: the request itself records exactly which indicators the rule saw. Organization lookups are read when the request runs, so the same request can give different results tomorrow if the lookup changed in between.
+
+If the request has no `lookups` field, or the field does not contain a lookup the rule names, and the request does not set `use_org_lookups`, the rule fails to compile. The response has HTTP status `400` and its `error` contains:
 
 ```text
-lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field
+lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field, or set "use_org_lookups" to read the organization's own
 ```
 
 An empty lookup, `{"suspicious-domains": {}}`, is valid. It lets a rule that names the lookup compile, which is useful to validate a rule's syntax, and it matches nothing.
@@ -191,7 +195,7 @@ Lookups in Replay match the same way lookups do in live D&R rules:
 - `case sensitive: false` lowercases the value from the event, never the lookup's indicators. For a case-insensitive rule, write the indicators in lowercase.
 - The [`file name`](../../8-reference/detection-logic-operators.md#file-name) and [`sub domain`](../../8-reference/detection-logic-operators.md#sub-domain) transforms are applied to the event's value before the lookup.
 - On a match, the detection's `mtd` contains the indicator's metadata under the lookup's name, for example `"mtd": {"suspicious-domains": {"category": "c2", "severity": "high"}}`.
-- `metadata_rules` are evaluated against the matched indicator's metadata.
+- `metadata_rules` are evaluated against the metadata of each indicator found, until one passes. `mtd` then has the metadata of that indicator.
 
 API-based lookups that use an `lcr://` resource, such as `lcr://api/vt`, are not supported in Replay.
 
@@ -210,6 +214,46 @@ A request over any of these limits, or whose `lookups` field is not an object of
   "error": "invalid lookups: too many lookups: 33 (max 32)"
 }
 ```
+
+The inline `lookups` field is always held to these limits. When the request also reads lookups from the Organization, the [combined limits](#reading-your-organizations-lookups) apply as well.
+
+#### Reading Your Organization's Lookups
+
+To replay a rule over historical data with the lookups it uses in production, set `use_org_lookups` to `true` in the request. Every lookup the rule names that the request's `lookups` field does not supply is then read from your Organization's [lookup Hive](../../7-administration/config-hive/lookups.md).
+
+!!! note
+    For testing, validating and comparing rules, prefer [inline lookups](#lookups-in-replay). Use `use_org_lookups` when you specifically want to know what a rule would have detected with the Organization's current lookups.
+
+Requirements:
+
+- The credentials making the request need the `lookup.get` [permission](../../8-reference/permissions.md).
+- If a lookup has `acl:` tags, the credentials must also be a member of every scope it is tagged with, see [Resource ACLs](../../7-administration/access/resource-acls.md). Otherwise the request fails: Replay does not run the rule without the lookup.
+- With a segmented API key, only the lookups that key created can be read. Any other lookup is reported as not existing.
+
+How the lookups are resolved:
+
+- **Inline lookups win.** A lookup supplied in the request's `lookups` field is used exactly as given, and the Organization's lookup of the same name is not read. You can mix both in one request: supply some lookups inline and let the rest come from the Organization.
+- **One version per request.** Each Organization lookup is read once, when the request starts, and every part of the replay uses that same version. A lookup that changes between two requests can give the two requests different results.
+- **Matching is the same** as for inline lookups and live D&R rules, see [Matching](#matching). An expired lookup is treated as not existing.
+
+Limits:
+
+- up to 32 lookups in total per request, inline and from the Organization together
+- up to 250,000 indicators per lookup, and 500,000 across all the lookups of the request
+- the lookups of the request, inline and from the Organization together, must be at most 512 KiB once compressed. As a guide, 90,000 random IP addresses fit and 100,000 do not
+
+These limits apply when the request reads at least one lookup from the Organization, in addition to the [inline limits](#lookups-in-replay) on the `lookups` field. A request whose lookups are all supplied inline is held to the inline limits only, even if it sets `use_org_lookups`.
+
+Errors fail the request before any events are processed, and the response's `error` explains why. Check `error` rather than relying on the HTTP status, which is `400` for some causes and `200` for others:
+
+| Cause | HTTP status | `error` |
+|---|---|---|
+| Not supplied inline and `use_org_lookups` not set | `400` | `lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field, or set "use_org_lookups" to read the organization's own` |
+| Missing `lookup.get` | `400` | `lookup "suspicious-domains": reading the organization's lookups in replay requires the lookup.get permission` |
+| Not a member of the lookup's ACL scopes | `400` | `lookup "suspicious-domains": reading it in replay requires membership of the acl scopes it is tagged with` |
+| The lookup does not exist | `400` | `lookup "suspicious-domains" does not exist in the organization` |
+| Too many indicators in one lookup | `200` | `lookup "top-domains" has 1000000 entries, more than replay reads (max 250000)` |
+| Lookups too large once compressed | `400` | `the lookups the rule reads are about 568000 bytes compressed, more than replay sends to workers (max 524288)` |
 
 #### Example: Domain Lookup Against Sample Events
 
@@ -378,10 +422,50 @@ To check that a rule using a lookup compiles, without testing what it matches, s
 
 The same request without the `lookups` field fails with the `lookup "suspicious-domains" is not available in replay` error shown above.
 
+#### Example: Organization and Inline Lookups Together
+
+This rule checks the destination IPs of `NETWORK_CONNECTIONS` events against two lookups. The request supplies `test-ips` inline and sets `use_org_lookups`, so `ip-reputation` is read from the Organization:
+
+```json
+{
+  "oid": "YOUR_OID",
+  "rule_source": {
+    "rule": {
+      "detect": {
+        "event": "NETWORK_CONNECTIONS",
+        "op": "or",
+        "rules": [
+          {"op": "lookup", "path": "event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS", "resource": "hive://lookup/ip-reputation"},
+          {"op": "lookup", "path": "event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS", "resource": "hive://lookup/test-ips"}
+        ]
+      },
+      "respond": [
+        {"action": "report", "name": "bad-ip"}
+      ]
+    }
+  },
+  "event_source": {
+    "sensor_events": {
+      "sid": "YOUR_SENSOR_ID",
+      "start_time": 1700000000,
+      "end_time": 1700003600
+    }
+  },
+  "lookups": {
+    "test-ips": {
+      "192.0.2.10": {"score": 9}
+    }
+  },
+  "use_org_lookups": true
+}
+```
+
+Without `use_org_lookups`, the same request fails to compile on `ip-reputation`. To make this replay reproducible, copy the indicators of `ip-reputation` that matter into the `lookups` field and drop `use_org_lookups`.
+
 ## Pivots in Replay
 
 Replay validates [pivots](../../cloud-security/rule-pivots.md) in a rule but does not answer them. An event whose evaluation reaches a pivot is counted as not evaluated and is not a match. The response `results` list `{"action": "pivot", "data": {"oid": ..., "from": ..., "to": ...}}` once per `from` and `to` pair, and the response stats include `events_pivot_not_evaluated`. See [Testing rules and Replay](../../cloud-security/rule-pivots.md#testing-rules-and-replay).
 
 ## Billing
 
-The Replay service is billed on a per event evaluated.
+The Replay service is billed per event evaluated, at [[price:replay]] per million events (the standard list price). The [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `replay` product. A dry run (`is_dry_run`) returns an estimate of the cost of a query before you run it.

@@ -76,6 +76,14 @@ A component's `note` field is absent unless one of these applies:
 | `included` | Not billed separately in this context. The `price` is zero and there is no `plan_id`. |
 | `not_applicable` | Organization view only. The organization is not billed on this component because its sensors are billed another way. Read the product `notes` to see how. |
 
+## Current list prices
+
+These are the standard list prices an organization with no special plan pays, as `GET /pricing` returns them without credentials. They are filled in from the API when this documentation is built, so the table can trail a recent price change by a while. For the price that applies to you, call the API.
+
+[[pricing-table]]
+
+Sub-cent prices keep every decimal the API returns, because that is what billing charges. A plan, a Builder Program tier or a custom price can differ from this table: see [signed in](#signed-in-your-prices) and [custom plans](custom-plans.md).
+
 ## Reading the response
 
 The response looks like this. The amounts are illustrative; call the API for current ones.
@@ -158,6 +166,7 @@ When a product has a free allowance, `free` says how much and how it works:
 | `quantity` and `unit` | The size of the allowance. |
 | `mode` | `up_to`: the product is free while the total is at or below `quantity`, and above that **every** unit is billed. EDR works this way: 2 sensors are free, 3 sensors are 3 billed sensors. `included`: the first `quantity` units are free and only the rest is billed. |
 | `free_tier_only` | When `true`, the allowance applies only while the organization is on the free tier, meaning its sensor quota is 2 or less. On any paid quota every unit is billed, including the first ones. Email Security, Code Security and Cloud Security work this way. See [Email Security and Code Security billing](security-products.md). |
+| `limits` | Optional. More caps that apply together with `quantity`, each with its own `quantity` and `unit`. For example, the Cloud Security allowance counts users, and `limits` adds the caps on other cloud resources and on connections. |
 | `description` | The allowance in words. |
 
 ### Builder Program tiers

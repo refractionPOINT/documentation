@@ -34,14 +34,14 @@ A **credential** is the key the product uses to access your mail provider. A
 
     The free tier means a configured sensor quota of **2 or less**. To protect
     more than 10 mailboxes, raise the sensor quota above **2**: the organization
-    moves to a paid plan and **every** protected mailbox is billed at $1 per month.
+    moves to a paid plan and **every** protected mailbox is billed at [[price:email_security]] per month.
     See [pricing and billing](../7-administration/billing/security-products.md).
 
 ## 1. Enable Email Security
 
 In your LimaCharlie organization, open **Extensions**, find **Email Security**,
-and subscribe. **Subscribing is the purchase**: paid usage is **$1 per protected
-mailbox per month**, billed daily at **$1/30 per mailbox-day** on that day's
+and subscribe. **Subscribing is the purchase**: paid usage is **[[price:email_security]] per protected
+mailbox per month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that day's
 protected-mailbox count. Then open **Email Security → Settings**.
 
 If an action is unavailable, ask your organization administrator for access.
@@ -49,10 +49,11 @@ Connection management uses `mailsec_provider.get` and `mailsec_provider.set`;
 saving credentials uses Secrets Manager permissions, and testing a connection
 requires `mailsec.act`. Reading results requires `mailsec.get`.
 
-New subscriptions start with **alert-only** automation: automatic rules record
-what they would do without moving or modifying messages. The provider credential
-still grants the access required for response actions. While no automation is in
-`enforce`, actions you run yourself are withheld too, until you
+New subscriptions have no response automations, so nothing acts on mail
+automatically. An automation you add is **alert-only** unless you set it to
+`enforce`: it records what it would do without moving or modifying messages. The
+provider credential still grants the access required for response actions. While
+no automation is in `enforce`, actions you run yourself are withheld too, until you
 [force](remediation.md#forcing-an-action-in-alert-only-mode) them.
 
 <span id="2-grant-the-permissions"></span>
@@ -177,7 +178,7 @@ More fixes: [Troubleshooting](troubleshooting.md).
 ## After your first successful test
 
 Review a few messages before enabling automated responses. Read
-[Policy → Response automations](policy.md#automations): enforcement currently has an
+[Policies → Response automations](policy.md#automations): enforcement currently has an
 organization-wide consent effect, so enabling one rule can authorize other
 automated paths to act too. Expand mailbox coverage when you are ready.
 

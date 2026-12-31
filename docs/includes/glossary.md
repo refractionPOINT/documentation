@@ -31,4 +31,4 @@
 *[Endpoint Agent]: Endpoint Agents are lightweight software agents deployed directly on endpoints like workstations and servers. These sensors collect real-time data related to system activity, network traffic, file changes, process behavior, and much more.
 *[Adapter]: Adapters serve as flexible data ingestion mechanisms for both on-premise and cloud environments.
 *[Installation Key]: Installation keys are Base64-encoded strings provided to Sensors and Adapters in order to associate them with the correct Organization. Installation keys are created per-organization and offer a way to label and control your deployment population.
-*[Sensor]: Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
+*[Sensor]: A Sensor is anything that sends telemetry to LimaCharlie: an endpoint agent (EDR) on a host, or an Adapter that brings in external telemetry such as cloud and application logs. Endpoint agents can also take action on their host. Adapters only collect data.

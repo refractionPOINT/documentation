@@ -20,7 +20,7 @@ For AI Sessions, LimaCharlie bills the session's runtime per minute. The model's
 
 [Set up with an AI assistant](../../ai-setup.md) is a page written for the assistant to follow: paste one line into Claude or Codex and it learns what the customer runs, proposes a plan, connects the sources and checks they work. The short guides for [Claude](../../claude.md) and [Codex](../../codex.md) explain how to give each one access.
 
-For an MSSP, the useful version is the same assistant pointed at your Git repository instead of one organization. Ask it to write ACME's folder from what you know about ACME: installation keys, the adapters for their Microsoft 365 tenant, the false-positive rules for their software, the App Control audit policy, the Deception policy once available. The assistant can build a tenant's whole posture this way, as files you review.
+For an MSSP, the useful version is the same assistant pointed at your Git repository instead of one organization. Ask it to write ACME's folder from what you know about ACME: installation keys, the adapters for their Microsoft 365 tenant, the false-positive rules for their software, the App Control audit policy, the Deception policy, the Mitigations scope. The assistant can build a tenant's whole posture this way, as files you review.
 
 ## Managing many tenants: the AI opens pull requests
 
@@ -45,7 +45,7 @@ The agent never needs write access to production tenants for this. Its pull requ
 
 For working across tenants directly:
 
-- The [CLI](../../6-developer-guide/cli.md) takes the organization ID (`--oid`) on organization-scoped commands, and the [MCP server](../../6-developer-guide/mcp-server.md) exposes many of the same operations as tools. The Claude Code plugin from the public [lc-ai repository](https://github.com/refractionPOINT/lc-ai) adds skills for multi-organization work.
+- The [CLI](../../6-developer-guide/sdk-overview.md) takes the organization ID (`--oid`) on organization-scoped commands, and the [MCP server](../../6-developer-guide/mcp-server.md) exposes many of the same operations as tools. The Claude Code plugin from the public [lc-ai repository](https://github.com/refractionPOINT/lc-ai) adds skills for multi-organization work.
 - Give automation an Organization API key per tenant with only the permissions it needs. Agents that operate on an organization need `ai_agent.operate`. See [API keys](../../7-administration/access/api-keys.md) and the walkthrough's [API key recipes](../mssp-walkthrough.md#use-organization-api-keys-for-automation-never-user-keys).
 
 ## Investigation and response
@@ -88,12 +88,6 @@ Agents run on Claude with your Anthropic key by default, or on Claude through [A
 
 [Cost tracking](../../9-ai-sessions/cost-tracking.md) shows AI spend by model and trigger rule per tenant, and the **Fleet Billing → AI Spend** tab rolls savings up across your tenants.
 
-### Investigation Engine (coming soon)
-
-The Investigation Engine runs plan templates on detections and cases, with AI answering focused questions inside the plan and autonomy declared in policy. See [Detection and response](detection-response.md#investigation-engine-coming-soon).
-
-<!-- TODO(link): Investigation Engine -> ../../investigation-engine/index.md -->
-
 ## Turn repeated steps into playbooks
 
 The most useful thing to ask an AI is to make itself cheaper. When an agent runs the same steps on every alert of a kind (enrich an IP, check three lookups, look up the user, decide), those steps cost tokens every time and can come out slightly different each time.
@@ -112,7 +106,7 @@ flowchart LR
 - The agent calls the same playbook through the CLI or API, and spends its tokens on what is left.
 - The playbook is a record, so it goes through Git, review and tests like any rule, and reaches every tenant that includes it.
 
-A playbook is billed by seconds of execution time, not by tokens, and runs the same code every time. The same goes for D&R rules: ask the agent to write a rule or a false-positive rule for any alert it keeps closing the same way.
+A playbook is billed by seconds of execution time ([[price:playbook]] per hour at list price), not by tokens, and runs the same code every time. The same goes for D&R rules: ask the agent to write a rule or a false-positive rule for any alert it keeps closing the same way.
 
 ## Custom portals and dashboards
 

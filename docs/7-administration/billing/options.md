@@ -4,7 +4,7 @@ LimaCharlie users have multiple billing options available to them, depending on 
 
 ## Data retention
 
-Every organization includes 12 months of searchable telemetry. [Extended data retention](../extended-retention.md) keeps it for 18, 24 or 36 months and is billed per GB-month of data kept beyond the first 12 months.
+Every organization includes 12 months of searchable telemetry. [Extended data retention](../extended-retention.md) keeps it for 18, 24 or 36 months and is billed at [[price:retention_extended]] per GB-month of data kept beyond the first 12 months (standard list price; the [Pricing API](pricing-api.md) returns the price that applies to you).
 
 ## Default Billing
 
@@ -36,6 +36,8 @@ The following are the options you can customize as a part of the Unified Billing
 | **Billing cycle** | Starts at the time the organization goes from the free tier into a paying tier (different billing cycle for each tenant). | All organizations under the same billing domain will have their billing cycles on the same day. |
 | **Invoicing** | Users will receive one invoice per organization. | All invoices for a billing domain will be aggregated together under a single invoice sent manually monthly. |
 | **Email invoices go to** | Email address of the user who initially created the organization. | Instead of the email of the creator, a central email address (like `billing@mycorp.com`) is used. Billing domains with unified billing enabled will receive a monthly report summarizing all organizations under the domain and their respective billing. |
+
+To see what all your organizations cost in one place, use [Fleet Billing](fleet-billing.md) in the web app.
 
 To see what LimaCharlie costs, for you or for one of your organizations, use the [Pricing API](pricing-api.md).
 

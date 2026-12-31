@@ -125,6 +125,15 @@ The value is a path within the JSON. For example, the schema above would represe
 }
 ```
 
+### Using the CLI
+
+```bash
+limacharlie schema list
+limacharlie schema get --name evt:DNS_REQUEST
+```
+
+If a schema is out of date, for example after the shape of your data changed, `limacharlie schema reset --confirm` (or a `DELETE` on `api.limacharlie.io/v1/orgs/YOUR-OID/schema`) clears all the schemas of the organization. One schema cannot be reset on its own. The schemas are learned again as new events arrive, so they are incomplete for a while.
+
 ## Event Structure Reference
 
 All events in LimaCharlie follow a canonical structure with two top-level objects: `routing` and `event`. Understanding this structure is essential for writing D&R rules, LCQL queries, and configuring outputs.
@@ -174,9 +183,9 @@ The `routing` object contains **metadata** about the event - information about w
 
 | Field | Type | Description | Use Cases |
 |-------|------|-------------|-----------|
-| `this` | string (hash) | Hash representing the current process or object | Process tracking across events |
-| `parent` | string (hash) | Hash of the parent process | Process tree reconstruction |
-| `target` | string (hash) | Hash of the target object (in actions on other objects) | Object tracking, lateral movement detection |
+| `this` | string | Identifier of the event itself, unique to each event. Only a process's own `NEW_PROCESS` or `EXISTING_PROCESS` event carries the identifier of that process here | Identifying a process, or one exact event |
+| `parent` | string | Identifier of the process that produced the event, when one is known. On a `NEW_PROCESS` or `EXISTING_PROCESS` event, the identifier of the parent process | Tracking all events of a process, process tree reconstruction |
+| `target` | string | Identifier of the process acted on, in events where one process acts on another | Object tracking, lateral movement detection |
 
 #### Other Routing Fields
 
@@ -216,14 +225,14 @@ detect:
 
 #### Event Correlation Using Routing
 
-The `routing/this`, `routing/parent`, and `routing/target` hashes enable powerful event correlation:
+The `routing/this`, `routing/parent`, and `routing/target` identifiers enable powerful event correlation. The events a process produces carry the identifier of that process in `routing/parent`; only the process's own `NEW_PROCESS` or `EXISTING_PROCESS` event carries it as `routing/this`:
 
 ```yaml
-# Track all events from a specific process
+# Track the events a specific process produced
 detect:
   op: is
-  path: routing/this
-  value: "a443f9c48bef700740ef27e062c333c6"
+  path: routing/parent
+  value: "42217cb0326ca254999554a862c3298e"
 ```
 
 ### Relationship to Other Structures
@@ -259,4 +268,4 @@ detect:
 2. **Filter by event_type early**: Most D&R rules should specify `event:` at the top level for performance
 3. **Leverage platform and architecture**: Use `routing/plat` and `routing/arch` for OS-specific logic
 4. **Understand timestamp format**: `routing/event_time` is Unix milliseconds (not seconds)
-5. **Hash consistency**: `routing/this` and `routing/parent` use the same hashing algorithm, enabling cross-event tracking
+5. **Identifier consistency**: `routing/this`, `routing/parent` and `routing/target` hold the same kind of identifier, so the `routing/this` of a process's `NEW_PROCESS` event equals the `routing/parent` of the events that process produced, enabling cross-event tracking

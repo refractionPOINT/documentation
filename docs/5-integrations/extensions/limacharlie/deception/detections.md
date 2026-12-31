@@ -18,6 +18,9 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
   "reporting_sid": "",
   "on_host": false,
   "classification": "automated",
+  "classification_basis": {"rule": "user_agent"},
+  "read_to_use_seconds": 4,
+  "lure": {"depth": 2, "via": "aws_secret_value", "via_kind": "aws"},
   "mode": "live",
   "platform": "linux",
   "reader_key": "",
@@ -41,6 +44,9 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
 | `reporting_sid` | The sensor that reported it, when different from `sid`. |
 | `on_host` | True only when the evidence is an event the decoy's own sensor reported (a file read, a modification, a command-line match or, for a `hostname` decoy, a DNS lookup of a decoy name, on the host the decoy was planted on); `details.on_host_basis` is then `sensor_event`. **It is always `false` for a collector hit and for a sign-in**, whatever the source address, by design: see [Respond to a hit](#respond-to-a-hit). |
 | `classification` | A label, see below. |
+| `classification_basis` | Why the hit has its label: `rule`, and `program` when a process's name or command line decided it. See [Why a hit has its label](#why-a-hit-has-its-label). Absent on `unknown` hits and on hits recorded before it existed. |
+| `read_to_use_seconds` | On a use: the seconds between the decoy's most recent read and the use. See [How fast a credential was used](#how-fast-a-credential-was-used-machine-speed). Absent when there is no such read. |
+| `lure` | On a use of a credential that one of the collector's answers handed out, not one planted on the host: `depth` (2 or 3), `via` (the answer that handed it out) and `via_kind` (the kind of credential whose answer it was). The hit's `decoy_id`, `sid`, `hostname`, `policy` and `template` are those of the planted decoy it descends from. See [Decoys that lead to more decoys](decoys.md#decoys-that-lead-to-more-decoys-lures). Absent on every other hit. |
 | `mode` | `observe` for an on-host read or modification of a decoy whose policy is in [observe mode](configuration.md#observe-mode), `live` for everything else, uses included. |
 | `platform` | The decoy sensor's platform, when known. |
 | `reader_key` | A stable key of the reader's identity (platform, image path, and signer or SHA-256), the same one `list_readers` groups by. Empty when the event names no process. |
@@ -95,12 +101,88 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `copied-decoy` | The decoy's file or secret showed up on a sensor it was not planted on. The hit names the source host. |
 | `sanctioned-agent-touched-decoy` | Reserved. Never set. |
 | `scanner-likely` | A collector hit with no on-host evidence, from a known scanner User-Agent (TruffleHog, gitleaks, nuclei, Shodan and similar) or a known scanner network. |
+| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). It comes before the decoy counts below, since an indexer reads every decoy planted at once; a read named only by macOS `xpcproxy` comes after them (see the System file indexers section). See [System file indexers](#system-file-indexers). |
 | `ai-agent-likely` | An MCP tool call, a User-Agent naming a known AI client or agent framework, a reader (or its parent or ancestor) that is an AI coding agent such as `claude`, `codex`, `aider` or `gemini`, or a process that touched 5 or more decoys within a minute. |
 | `automated` | A scripting or CLI User-Agent (curl, wget, Python, Go, kubectl, aws-cli, git and similar), a reader that is a scripting runtime or command-line tool (`curl`, `python`, `node`, `aws`, `kubectl` and similar), or a process that touched 3 or more decoys within a minute. |
+| `automated` | A read started by a non-interactive command: the reader, or its parent, is a shell running a command string (`sh -c`, `bash -c`, `zsh -c`, `cmd.exe /c` and similar) or `sudo -n`. See [Non-interactive commands](#non-interactive-commands). |
+| `automated` | Machine speed: a use within 20 seconds of a read of its decoy, or the third different decoy credential used from one address within a minute. See [How fast a credential was used](#how-fast-a-credential-was-used-machine-speed). |
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
 
-Shells and pagers (`cat`, `less`, `bash`) stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
+`automated` appears three times: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal, which ranks above machine speed. `system-likely` ranks above both, except a read named only by macOS `xpcproxy`, which ranks between them (after the decoy counts, before the non-interactive command signal). `classification_basis.rule` says which one applied.
+
+Shells and pagers (`cat`, `less`, `bash`) used interactively stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
+
+The label is recorded with the hit when it happens. A change to these rules does not relabel hits recorded before it. The label never changes whether a hit alerts: every shipped rule except the sanctioned-agent and token rules ignores it, so a `system-likely` hit raises the same detection as any other read. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
+
+#### System file indexers
+
+A hit is `system-likely` only when the reader's program name, its folder and the process that started it all match:
+
+| Platform | Programs | Folder | Started by |
+| --- | --- | --- | --- |
+| macOS | `mds`, `mds_stores`, `mdworker`, `mdworker_shared`, `mdimport`, `mdsync`, and `xpcproxy` while it starts a Spotlight job (`com.apple.mdworker…` or `com.apple.metadata.…`) | The sealed system volume | `launchd` (process 1), or another program of this list |
+| Windows | `SearchIndexer.exe`, `SearchProtocolHost.exe`, `SearchFilterHost.exe` | `%SystemRoot%\System32` | `services.exe`, `svchost.exe` or `SearchIndexer.exe` |
+| Linux | `tracker-miner-fs`, `tracker-miner-fs-3`, `tracker-extract`, `tracker-extract-3`, `localsearch-…`, `baloo_file`, `baloo_file_extractor` | A root-owned system folder | `systemd` (system or user instance) |
+
+On macOS, `mdimport` also has to run as root, since it is a command-line tool. `launchd` starts every job through `xpcproxy`, and a user's own LaunchAgent may carry a Spotlight-like label, so a read named by `xpcproxy` counts as `system-likely` only after the decoy counts: a job that reads 3 or more decoys within a minute stays `automated` or `ai-agent-likely`. The sensor names a read by the program that was running when it happened, so the reads a job makes once its own program has started carry that program, not `xpcproxy`.
+
+On Linux, the sensor's file-read events name the reader's parent process id but not its program, so today a Linux indexer is recognised only on events that name the parent's program (a process start or a file-integrity hit); its file reads stay `unknown`.
+
+The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. Nor is an indexer whose own command line names the decoy, a program in a container, or a copy of one of these programs in another folder. When the sensor's event gives only the parent's process id, not its program, a parent process id of 1 (`launchd`) qualifies on macOS (not for `mdimport`); on Linux and Windows the parent's program must be named.
+
+`system-likely` describes the reader; it is not proof that the read was harmless. A user who starts an indexer program themselves can still produce it, so never suppress hits on it. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
+
+#### Non-interactive commands
+
+A read is `automated` when the reader's own command line, or its parent's, is:
+
+- a shell running a command string: `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `fish` or `busybox sh` with `-c` (also combined, such as `-lc`), or `cmd.exe` with `/c`;
+- `sudo` with `-n` or `--non-interactive`: it never asks for a password, so no person typed one.
+
+A login or interactive shell (`-zsh`, `zsh -l`, `bash -i`, a terminal's shell) and `cmd.exe /k` are not this signal: a read from them stays `unknown`. PowerShell already counts as a command-line tool.
+
+When the sensor's event names only the parent's process id, the extension reads the parent from the hits it already recorded on the same host in the minute before: a script that reads a decoy usually names it in each command of its chain, so the parent often has a hit of its own. This read never calls the platform, never holds a hit back, and when it finds nothing the label is what it would have been without it. A parent found this way is shown in `process.parent`.
+
+#### How fast a credential was used (machine speed)
+
+Every use of a decoy credential says how long after its decoy was read it came: `read_to_use_seconds`, the seconds between the decoy's most recent read in the 24 hours before the use and the use itself. Reads by the operating system's file indexer (Spotlight, Windows Search) are not counted. The field is absent when there is no such read.
+
+A credential used within a few seconds of its read can reach LimaCharlie before the host reports the read. A read the sensor reports up to 5 minutes after a credential's use still counts: the stored hit (`list_hits` and the console) is updated with `read_to_use_seconds` and, when it applies, the machine-speed label. The event your rules already received keeps the value known when it was sent.
+
+When a decoy credential (an API key, access key or token from a decoy file) is sent to an API, the use is labelled `automated` with `classification_basis.rule: machine_speed` when it came **within 20 seconds** of its decoy file being read, or when **three or more different decoy credentials** of the organization were used from the same source address **within one minute**. A person who finds a credential reads it, copies it and pastes it into another program, which takes longer; an AI agent or a script acts within seconds. The window and the count are fixed; there is nothing to configure.
+
+The label applies to keys and tokens sent to an API only. A decoy document's beacon (fetched by Word or a browser when the document is opened), a password typed into a decoy login page (a key or token typed into the page's sign-in form too), a decoy link opened, a lookup of a decoy hostname and a sign-in to a decoy account are never labelled machine speed: there, the program that opened the file acts on its own a moment later. They still show `read_to_use_seconds`.
+
+The label never replaces a more specific one: a use already identified as an AI agent, a known command-line tool or SDK (by its User-Agent, for example `aws` or `kubectl` reading its own credentials file and using it in the same command), a secret scanner, or a copied decoy keeps that label and still shows `read_to_use_seconds`. It is a description only: it does not change the alert, its priority or any response. Hits recorded before this version have neither the field nor the label.
+
+A [lure](decoys.md#decoys-that-lead-to-more-decoys-lures)'s use counts as a use of the planted decoy it descends from: its `read_to_use_seconds` is measured from that decoy's read, and lures of one decoy count as one decoy toward the three.
+
+#### Why a hit has its label
+
+`classification_basis.rule` names the rule that decided the label. `classification_basis.program` is the file name (lower-case, no folder, no `.exe`) of the process whose name or command line decided it, when one did: the reader, its parent or an ancestor.
+
+| `rule` | Label | `program` |
+| --- | --- | --- |
+| `copied_decoy` | `copied-decoy` | none |
+| `sanctioned_agent` | `sanctioned-agent-touched-decoy` | the reader |
+| `scanner_user_agent` | `scanner-likely` | none |
+| `scanner_network` | `scanner-likely` | none |
+| `mcp_tool` | `ai-agent-likely` | none |
+| `user_agent` | `ai-agent-likely` (an AI client), `automated` (a script or CLI tool, or a scanner on a hit that is not `scanner-likely`), `human-likely` (a browser) | none |
+| `recent_decoys` | `ai-agent-likely` (5 or more decoys), `automated` (3 or more) | none |
+| `agent_program` | `ai-agent-likely` | the AI agent |
+| `agent_command` | `ai-agent-likely` | the reader or parent whose command line runs the agent |
+| `tool_program` | `automated` | the reader |
+| `os_indexer` | `system-likely` | the reader |
+| `command_string` | `automated` | the shell |
+| `noninteractive_sudo` | `automated` | `sudo` |
+| `machine_speed` | `automated` | the program whose read the use followed, when the read named one (none for the three-decoy rule) |
+| `file_manager` | `human-likely` | the file manager |
+| `preview_list` | `link-preview-likely` | none |
+| `link_previewer` | `link-preview-likely` | none |
+| `image_proxy` | `link-preview-likely` (a link), `human-likely` (a document's image) | none |
+| `no_navigation` | `link-preview-likely` | none |
 
 ## Default detection rules
 
@@ -299,4 +381,4 @@ Test-fire checks that each read, modify and use alert path works, on demand with
 - Entra ID and Okta sign-in logs are not real time and add their own delay to phantom account hits.
 - A file read that happens while the extension is placing, verifying or removing that same decoy is held while the extension rules out its own activity. That normally takes seconds. When it cannot be confirmed quickly it takes about 40 minutes, and longer under a backlog. Reads of decoys the extension is not working on are not delayed.
 - A host's first decoy of a template is watched for reads and modifications once the sensor reloads its rules, up to 5 minutes later (see [Per-host watch rules](decoys.md#per-host-watch-rules)). Use alerts are not affected.
-- On a very busy Linux server, the sensor's file collector can drop records, so a decoy read can be missed.
+- In an extreme burst of file activity on a host, the sensor's file collector can drop records, so a decoy read can be missed. Linux sensors keep the reads of a limited number of watched files out of this; Windows and macOS sensors do not (see [Known limitations](limitations.md#sensors-and-platforms)).
