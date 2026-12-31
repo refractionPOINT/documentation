@@ -1,5 +1,5 @@
 ---
-description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Application Control, Integrity, YARA, EPP, Host Posture and Deception.
+description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Application Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations.
 ---
 
 # Protection and Posture
@@ -10,8 +10,8 @@ Detection tells you something happened. The products on this page work before th
 
 Three patterns repeat across all of them:
 
-- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries them all: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
-- **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
+- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries most of them: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Network Control and mitigation records are the exceptions: set those from CI. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
+- **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies, the Mitigations scope and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
 - **Each product writes events into the same organization.** Findings and hits become events. D&R rules, shipped or yours, turn the ones you care about into detections, and Cases picks those up. See [What the products do together](synergy.md).
 
 ## Cloud Security
@@ -46,9 +46,9 @@ Three patterns repeat across all of them:
 
 **When.** Once sensors are in.
 
-**At scale.** Put [asset tags](../../2-sensors-deployment/asset-tags.md) (`lc:asset:criticality:*`, `lc:asset:exposure:*`, `lc:asset:env:*`) on the installation keys, so a production server is scored as one from its first scan, with no per-tenant work. The extension's settings are an `extension_config` record, and `criticality_tag_overrides` maps tags you already use to the canonical values.
+**At scale.** Put [asset tags](../../2-sensors-deployment/asset-tags.md) (`lc:asset:criticality:*`, `lc:asset:exposure:*`, `lc:asset:env:*`) on the installation keys, so a production server is scored as one from its first scan, with no per-tenant work. The extension's settings are an `extension_config` record, and `criticality_tag_overrides` maps tags you already use to the canonical values for display and filters. It does not change the LC Risk score.
 
-**What it produces.** `vuln_finding.created`, `.closed`, `.kev_match` and `.state_changed` events. They are events, not detections: route them with an Output, or write a D&R rule that reports the ones you care about (for example KEV matches on critical assets) so they reach Cases.
+**What it produces.** `vuln_finding.created`, `.closed`, `.kev_match` and `.state_changed` events, and `vuln_host_finding.opened` and `.closed` for known-exploited CVEs on each host. They are events, not detections: route them with an Output, or write a D&R rule that reports the ones you care about (for example KEV matches on critical assets) so they reach Cases.
 
 **Billed.** [[price:vulnerability_reporting]] per endpoint per month.
 
@@ -69,18 +69,28 @@ flowchart LR
     E --> F["Tag a few machines,<br/>then more"]
 ```
 
-1. A broad audit policy with no tag. Every program it would block shows up as an `APP_CONTROL_DENIED` event marked not enforced. Nothing is blocked.
+1. A broad audit policy with no tag. Programs it would block show up as `APP_CONTROL_DENIED` events marked not enforced, with repeats folded into summaries. Nothing is blocked.
 2. Turn those would-be blocks into allow rules. Report them with a D&R rule, group them by signer or path, and add a `signer` rule for software that appears across many machines (see [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks)). Audit mode is how the customer's allow list gets built, from what their machines actually run.
 3. A rehearsal policy on a pilot tag such as `app-control-soak`.
 4. An enforcing policy on `app-control-enforce`. Tag a few machines, then more.
 
 See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rolling-out) and the [staged rollout policies](../../7-administration/config-hive/app-control-policy.md#staged-rollout-by-tag). Keep the broad audit policy at the end: a sensor that stops matching every policy keeps enforcing the last one it received.
 
-**Lockdown.** A reserved `lockdown` policy matches the tag `appctl-lockdown` and lets only OS-vendor software, the sensor and rules you named for lockdown run. Windows and macOS only. Create the policy once per organization ("Set up lockdown" on the Policies tab); tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
+**Lockdown.** A reserved `lockdown` policy matches the tag `appctl-lockdown` and lets only OS-vendor software, the sensor and software allowed by your rules run. The rules that count are those that name `lockdown` and those with no `policies` list, which apply to every policy. Scope your everyday allow rules to their own policies if they must not apply during containment. Covers Windows, macOS and Linux once the policy names them; an older policy with no platform list covers Windows and macOS only until extended. Create the policy once per organization ("Set up lockdown" on the Policies tab); tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
 
-**What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template. A compliance evidence export gives the customer's auditor a report.
+**What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template (see [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts)). A compliance evidence export gives the customer's auditor a report.
 
 **Billed.** [[price:app_control]] per endpoint per month.
+
+## Network Control
+
+**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
+
+**When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
+
+**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet. Tenants need the Exfil extension to collect the three Network Control events. For tenants that subscribed to Exfil before the events were added to its default lists, add the events to event collection. For tenants that subscribed to Application Control before it could read Lookups, re-key `ext-app-control` if rules use Lookups (see [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization)). Roll back with an explicit `mode: off`, never by deleting the policy.
+
+**What it produces.** `NETWORK_CONTROL_DENIED` and related events. Two managed alert rules (policy refused, enforced deny) are off by default.
 
 ## Integrity (FIM)
 
@@ -98,7 +108,7 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 ## EPP: Microsoft Defender
 
-**What it is.** The [EPP extension](../../5-integrations/extensions/limacharlie/epp.md) shows Defender's status on each Windows host, streams the Defender log through the sensor, adds starter rules that alert on Defender detections, and lets you run Defender commands. It is for providers who manage the customer's Defender. The extension is free; it needs the LimaCharlie sensor on the host.
+**What it is.** The [EPP extension](../../5-integrations/extensions/limacharlie/epp.md) shows Defender's status on each Windows host, streams the Defender log through the sensor, adds starter rules that alert on Defender detections, and lets you run Defender commands. It is for providers who manage the customer's Defender. The extension is free. It needs the LimaCharlie sensor on the host, and subscriptions to the [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) and [Artifact](../../5-integrations/extensions/limacharlie/artifact.md) extensions.
 
 ## USB device control
 
@@ -110,15 +120,13 @@ The [DLP extension](../../5-integrations/extensions/limacharlie/dlp.md) controls
 
 **What it is.** Configuration checks that run on each Windows, macOS and Linux host inside the sensor, read-only: firewall off, SSH root login, disk encryption, SMB signing and similar. Each host gets pass, fail, error, not applicable or unsupported per rule. An error never counts as a pass, and an older sensor that cannot run a check shows as unsupported, not passing. Failures carry evidence and remediation text, mapped to standards such as CIS.
 
-**At scale.** Rules are [`host_posture_rule` records](../../7-administration/config-hive/host-posture-rule.md), each scoped by sensor tags. Subscribing checks nothing by itself: the default rule pack has to be installed in each tenant through the extension's install flow, so put that step in your onboarding script. Your own rules, and copies of the defaults you change, can live in Git as `host_posture_rule` records that Git Sync applies to every tenant. Sweeps run on a schedule you set in the extension's settings. A sensor that is offline during a sweep is scanned when it reconnects, as long as the sweep's task is still pending.
+**At scale.** Rules are [`host_posture_rule` records](../../7-administration/config-hive/host-posture-rule.md), each scoped by sensor tags. Subscribing checks nothing by itself: the default rule pack has to be installed in each tenant through the extension's install flow, so put that step in your onboarding script. After that, the extension keeps the pack current in each tenant. It adds the rules LimaCharlie adds to the pack and updates the ones it changes, never brings back a rule the tenant deleted, and never touches a rule whose check was changed. This is the `auto_deploy_new_rules` field of the extension's settings, on unless set to `false`. Tenants that installed Host Posture before this feature have automatic updates off, and `limacharlie host-posture status` shows `pack_sync.state` `older_install` within a day of the setting being on, once the tenant holds a pack rule. Until it installs the pack, it reads `no_pack`. An Owner turns them on by refreshing the extension's key once with `limacharlie extension rekey --name ext-host-posture`. Never unsubscribe and subscribe again instead. That deletes the tenant's results, and the rules released since its install would never be added. Declare it in every tenant's settings, because a settings record without it reads as on. Your own rules, and copies of the defaults you change, can live in Git as `host_posture_rule` records that Git Sync applies to every tenant. In tenants whose rules are all managed in Git and pushed with `--force`, set `auto_deploy_new_rules` to `false` and add new pack rules to your files. A forced push deletes the rules the extension added, and they are not added again. Sweeps run on a schedule you set in the extension's settings. A sensor that is offline during a sweep is scanned when it reconnects, as long as the sweep's task is still pending.
 
 **What it produces.** `config_finding` events for failures and `config_finding_closed` when one clears, and a shipped D&R rule that reports each finding as a detection. If the tenant also has Cloud Security, each failing rule shows up there as one rolled-up finding across its hosts. Cases for these detections are filed under the host the finding is about, not under the Host Posture adapter.
 
-## Deception (coming soon)
+## Deception
 
-[Deception](../../5-integrations/extensions/limacharlie/deception.md) is in early access and is not generally available yet.
-
-**What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for.
+**What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for. See [Deception](../../5-integrations/extensions/limacharlie/deception.md) for how it works and how to set it up.
 
 - **Decoys** are placed on endpoints by the sensor: credential files, service and MCP configurations, documents, notes that name decoy hosts. A policy chooses where by platform, tag or sensor ID, and can place them on new sensors as they enroll.
 - **Tokens** are links, QR codes, hostnames and documents that you place yourself: in a wiki, a ticket queue, a file share. They need no sensor.
@@ -127,13 +135,32 @@ The [DLP extension](../../5-integrations/extensions/limacharlie/dlp.md) controls
 
 **What it produces.** The shipped rule pack reports a qualifying live decoy hit at priority 10. If Cases ingests it, the default severity mapping makes it a critical case under the endpoint that held the decoy. Observe-mode hits, reads by AI agents you sanctioned and unexpected deletes report at lower priority. A token has no endpoint, so its hits become cases with no sensor. Deception itself only reports: isolating the endpoint is a response rule of yours (see At scale above).
 
+**Billed.** [[price:deception]] per endpoint per month, on the organization's sensor quota. Tokens are included.
+
+## Mitigations
+
+**What it is.** A small, reversible change on a host that is exposed to a known-exploited vulnerability and cannot be patched yet: block a kernel module, turn a service off, deny a port or a web path, set a registry value, refuse to run a program. The sensor applies the change and reads the host back to confirm it. The change comes off when the host is patched, when the mitigation expires or when someone removes it. It reduces what an attacker can reach and does not replace the patch. See [Mitigations](../../5-integrations/extensions/limacharlie/mitigations.md).
+
+**When.** After Vulnerability Reporting has assessed the hosts. Vulnerability Reporting finds the exposed hosts, so that mitigations are proposed on their own and removed after the patch. Without it, you name the hosts and nothing is removed because a host was patched.
+
+**At scale.** Two things to deploy per tenant:
+
+- **The configuration** is the `ext-mitigation` record in the `extension_config` hive, so Git Sync covers it. It sets which sensor tags are in scope, who approves, the canary tag and the rollout wait. An empty scope selects no host, so a new tenant changes nothing until you name its tags.
+- **The mitigations** are `mitigation` records: from the catalog LimaCharlie ships, written by you, or drafted by an AI agent you choose. Git Sync does not carry this hive yet, so install and activate them from CI with the [`limacharlie mitigation` commands](../../5-integrations/extensions/limacharlie/mitigations/requests.md).
+
+Keep `mode: approve`, the default, until you trust the results: every proposal then waits for a person or an API key you gave `mitigation.approve`. Canary hosts get an enforced change first, and many mitigations can run in [monitor mode](../../5-integrations/extensions/limacharlie/mitigations/monitor.md), which reports what would have been blocked and blocks nothing. The [Reliable Tasking](../../5-integrations/extensions/limacharlie/reliable-tasking.md) extension is required, and monitor mode needs [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) to see its hits. In organizations created before Mitigations was added to the roles, [grant the `mitigation.*` permissions](../../5-integrations/extensions/limacharlie/mitigations.md#before-you-start-permissions) first.
+
+**What it produces.** A `mitigation.*` event for every step, such as a proposal, an approval, a host verified or a rollout halted. A rule the extension installs raises the detection `mitigation-event` for most per-host events, and Cases, if subscribed, files it under the host and the mitigation. See [Mitigations events](../../5-integrations/extensions/limacharlie/mitigations/events.md).
+
+**Billed.** [[price:mitigations]] per endpoint per month, on the organization's sensor quota.
+
 ## Rolling posture out across tenants
 
 Recommended order for a new customer:
 
 1. Integrity rules where needed, YARA sources, EPP if you manage Defender.
 2. Cloud Security connections and the Cases toggle; Email Security in alert-only mode with the Cases pack; Vulnerability Reporting with asset tags on the keys; Host Posture default pack when available.
-3. Deception in observe mode when available. Email Security actions once verdicts are trusted.
+3. Deception in observe mode. Mitigations with approvals on, for the known-exploited vulnerabilities the customer cannot patch yet. Email Security actions once verdicts are trusted.
 4. Application Control: audit everywhere, rehearsal on a pilot tag, then enforce by tag.
 
 Each step is a set of records in the customer's folder, or a shared file it includes, so the second customer takes the same commits as the first.

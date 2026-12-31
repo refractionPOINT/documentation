@@ -166,6 +166,7 @@ When a product has a free allowance, `free` says how much and how it works:
 | `quantity` and `unit` | The size of the allowance. |
 | `mode` | `up_to`: the product is free while the total is at or below `quantity`, and above that **every** unit is billed. EDR works this way: 2 sensors are free, 3 sensors are 3 billed sensors. `included`: the first `quantity` units are free and only the rest is billed. |
 | `free_tier_only` | When `true`, the allowance applies only while the organization is on the free tier, meaning its sensor quota is 2 or less. On any paid quota every unit is billed, including the first ones. Email Security, Code Security and Cloud Security work this way. See [Email Security and Code Security billing](security-products.md). |
+| `limits` | Optional. More caps that apply together with `quantity`, each with its own `quantity` and `unit`. For example, the Cloud Security allowance counts users, and `limits` adds the caps on other cloud resources and on connections. |
 | `description` | The allowance in words. |
 
 ### Builder Program tiers

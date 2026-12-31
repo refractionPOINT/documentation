@@ -4,18 +4,68 @@ The Config Hive is LimaCharlie's hierarchical configuration store. It provides a
 
 ## Hive Types
 
-- [D&R Rules](dr-rules.md) - Detection and response rule storage
-- [Investigation Action Policies](investigation-policy.md) - Action modes, limits, emergency pause and engine performance stats
-- [Lookups](lookups.md) - Key-value lookup tables for enrichment
-- [Secrets](secrets.md) - Secure credential management
-- [YARA](yara.md) - YARA rule storage and management
-- [Cloud Sensors](cloud-sensors.md) - Cloud sensor configurations
-- [Application Control Policies](app-control-policy.md) - Which sensors Application Control covers, and in which mode
-- [Application Control Rules](app-control-rule.md) - Allow and deny rules for Application Control
-- [Host Posture Rules](host-posture-rule.md) - Misconfiguration checks that Host Posture runs on your sensors
-- [Apps](apps.md) - User-authored, AI-generated mini web applications
-- [SOPs](../../9-ai-sessions/sops.md) - Standard Operating Procedures that AI agents read and follow
-- [Organization Notes](../../9-ai-sessions/org-notes.md) - Free-form reference documents about the organization, read by analysts and AI agents
+Each kind of configuration has its own hive. Use the hive name wherever a hive is asked for: in the API path, in `--hive-name` on the CLI, in the SDKs, and under `hives:` in infrastructure as code.
+
+### Detection and Response
+
+| Hive name | What it stores |
+|-----------|----------------|
+| `dr-general` | [D&R rules](dr-rules.md) your organization writes |
+| `dr-managed` | [D&R rules](dr-rules.md) in the managed namespace, which has its own permissions. Extensions and service providers often use it |
+| `dr-mail` | [Email Security rules](../../email-security/custom-rules.md) |
+| `fp` | [False positive rules](../../3-detection-response/false-positives.md) |
+| `lookup` | [Lookups](lookups.md): lists of values, with metadata, that rules check events against |
+| `yara` | [YARA rules](yara.md) |
+| `query` | [Saved queries](../../4-data-queries/index.md) |
+| `playbook` | [Playbooks](../../5-integrations/extensions/limacharlie/playbook.md): Python automation |
+
+### Credentials, Collection and Access
+
+| Hive name | What it stores |
+|-----------|----------------|
+| `secret` | [Secrets](secrets.md): credentials that other configuration refers to |
+| `cloud_sensor` | [Cloud Sensors](cloud-sensors.md): adapters that run in the LimaCharlie cloud |
+| `external_adapter` | [Cloud-managed adapters](../../2-sensors-deployment/adapters/cloud-managed.md): adapters you run, configured from the cloud |
+| `extension_config` | [Extension settings](../../5-integrations/extensions/using-extensions.md), one record per extension |
+| `acl` | [Resource ACL scopes](../access/resource-acls.md): who may see restricted data |
+
+### Endpoint Protection
+
+| Hive name | What it stores |
+|-----------|----------------|
+| `app_control_policy` | [Application Control policies](app-control-policy.md): which sensors are covered, and in which mode |
+| `app_control_rule` | [Application Control rules](app-control-rule.md): allow and deny rules |
+| `network_control_policy` | [Network Control policies](network-control-policy.md): which sensors are covered, in which mode, and the default for traffic no rule mentions |
+| `network_control_rule` | [Network Control rules](network-control-rule.md): ordered allow, deny and monitor rules for the host firewall |
+| `host_posture_rule` | [Host Posture rules](host-posture-rule.md): misconfiguration checks that run on your sensors |
+| `mitigation` | [Mitigations](../../5-integrations/extensions/limacharlie/mitigations/records.md) |
+
+### Cloud Security and Email Security
+
+| Hive name | What it stores |
+|-----------|----------------|
+| `cloudsec_provider` | [Cloud Security connections](../../cloud-security/configuration.md#cloudsec_provider): what to collect, and with which credential |
+| `cloudsec_policy` | [Cloud Security policies](../../cloud-security/configuration.md#cloudsec_policy) |
+| `cloudsec_query` | [Saved graph queries](../../cloud-security/configuration.md#cloudsec_query) |
+| `cloudsec_code_rule` | [Code scanning rules](../../cloud-security/code-security/code-rules.md) |
+| `mailsec_provider` | [Email Security connections](../../email-security/providers.md) |
+| `mailsec_policy` | [Email Security policies](../../email-security/policy.md) |
+
+### AI and Apps
+
+| Hive name | What it stores |
+|-----------|----------------|
+| `ai_agent` | [AI agents](../../9-ai-sessions/dr-sessions.md#definition-mode) that rules and people can start |
+| `ai_skill` | [Skills](../../9-ai-sessions/skills.md): instructions an AI agent loads when it needs them |
+| `ai_memory` | [Memory](../../9-ai-sessions/memory.md) that AI agents keep between sessions |
+| `ai_cost_model` | [Model prices](../../9-ai-sessions/cost-tracking.md) used to work out the cost of AI Sessions |
+| `sop` | [SOPs](../../9-ai-sessions/sops.md): Standard Operating Procedures that AI agents read and follow |
+| `org_notes` | [Organization notes](../../9-ai-sessions/org-notes.md): reference documents about the organization, read by analysts and AI agents |
+| `app` | [Apps](apps.md): mini web applications generated with AI |
+
+`limacharlie hive list-types` prints the most common hive names.
+
+[Workflows](../../3-detection-response/workflows/index.md) (experimental) has its own hives, described on its pages.
 
 ## Restricting Records
 
@@ -29,8 +79,10 @@ Hive records can be:
 - Managed via the web interface, CLI, or API
 - Version controlled using the Git Sync extension
 
-!!! warning "New records are disabled by default"
-    Every new Hive record — D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks, etc. — is created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
+!!! warning "Most new records are disabled by default"
+    Most new Hive records (D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks and others) are created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
+
+    Some hives do the opposite: a new record sent without any `usr_mtd` is created **enabled**. These include Application Control and Network Control policies and rules, Host Posture rules, ACL scopes and extension configurations. If you send `usr_mtd` without `enabled`, the new record is disabled in every hive, so always set `enabled` explicitly.
 
     Enable a record at creation time by either:
 
@@ -169,4 +221,6 @@ Answers built from several hives (Stories, access-control resources) use `INCOMP
 - [Lookups](lookups.md)
 - [Application Control Policies](app-control-policy.md)
 - [Application Control Rules](app-control-rule.md)
+- [Network Control Policies](network-control-policy.md)
+- [Network Control Rules](network-control-rule.md)
 - [Host Posture Rules](host-posture-rule.md)

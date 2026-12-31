@@ -184,7 +184,7 @@ To push results from a scanner you already run instead, replace the last step:
             -f results.sarif
 ```
 
-**Cloud Security → Settings → Integrations** also shows ready-to-copy CLI and
+**Code Security → Settings → Integrations** also shows ready-to-copy CLI and
 `curl` examples for pushing results.
 
 ## In your IDE

@@ -2,7 +2,7 @@
 
 The `url_scheme_disable` action takes away the registration of a URL scheme on a Windows host, so a link or a document that navigates to it starts nothing. It is the vendor workaround for exploits launched through a scheme, such as CVE-2022-30190 (`ms-msdt:`) and the `search-ms:` lures.
 
-It works on Windows only. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only. It needs sensor version 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
@@ -11,7 +11,7 @@ platforms: [windows]
 action:
   type: url_scheme_disable
   args:
-    scheme: ms-msdt          # lowercase letters, digits, +, . and -
+    scheme: ms-msdt          # 2 to 63 characters: a lowercase letter, then lowercase letters, digits, +, . and -. No colon.
     also: [search-ms]        # optional, 0 to 7 more schemes
 ```
 
@@ -55,7 +55,7 @@ There is no launch probe: a launch of a scheme that still worked would run its h
 
 Otherwise the sensor answers `unsupported` with `monitor_unavailable`, naming which condition failed. With `also`, every scheme must be observable.
 
-A would-block is one start of the handler program with `<scheme>:` on its command line, seen by the sensor's process events. It overcounts a direct start of that program with such an argument, which is the safe direction. It is reported as a [`mitigation.would_block` event](events.md) with `kind: url_scheme`, the scheme, the image, the parent, and the user's SID. The address and command line are never sent, because they can carry a lure's payload or a secret. Process records the kernel dropped make the window incomplete.
+A would-block is one start of the handler program with `<scheme>:` on its command line, seen by the sensor's process events. It overcounts a direct start of that program with such an argument, which is the safe direction. It is reported as a [`mitigation.would_block` event](events.md) with `kind: url_scheme`, the `scheme`, the handler program's `image` and `pid`, and its parent's `parent_image` and `ppid`. The sensor's report does not name the user. The address and command line are never sent, because they can carry a lure's payload or a secret. Process records the kernel dropped make the window incomplete.
 
 ## Drift and removal
 

@@ -409,6 +409,7 @@ respond:
     extension action: revise_verdict
     extension request:
       msg_uuid: '{{ .detect.event.msg_uuid }}'
+      expected_revision_seq: 0
       verdict: '{{ .mtd.ai_agent_mailsec_triage.verdict }}'
       rationale:
         - 'AI triage: {{ .mtd.ai_agent_mailsec_triage.summary }}'
@@ -420,6 +421,12 @@ respond:
   event, which does not contain the model's answer. With it, the request is built from
   the detection the `report` action just made, which does. The `report` must come
   first.
+- **`expected_revision_seq: 0` keeps a newer decision.** The model reads the message
+  as it arrived, and a link detonation or an analyst can decide while it thinks. With
+  this line the model's verdict is written only if nobody has revised the message
+  since; otherwise it is refused and the newer decision stays. Remove the line if the
+  model's answer should replace any earlier decision. See
+  [Only if nothing changed](api-reference.md#only-if-nothing-changed).
 - **The verdict comes from the answer.** The schema in Step 3 only allows values that
   `revise_verdict` accepts, so the model cannot produce one the extension refuses.
 - **The rationale is bounded.** Email Security records the rule name as the first

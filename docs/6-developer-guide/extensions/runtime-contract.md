@@ -30,7 +30,7 @@ The important consequence is in the middle: **a request that fails schema valida
 | Method | `POST` |
 | Body | JSON, always gzip-compressed (`Content-Encoding: gzip`) |
 | Signature header | `lc-ext-sig` |
-| Signature algorithm | HMAC-SHA256 of the raw request body, keyed with your shared secret, hex-encoded |
+| Signature algorithm | HMAC-SHA256 of the JSON body after decompression, keyed with your shared secret, hex-encoded |
 | Protocol version | `20221218` |
 
 The protocol also defines a heartbeat message, which both SDKs answer automatically. LimaCharlie does not currently send heartbeats on a schedule, so an extension should not treat them as a liveness check.

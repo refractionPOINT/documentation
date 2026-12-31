@@ -5,6 +5,64 @@ Release notes for the adapters that bring third-party telemetry into LimaCharlie
 !!! tip "Subscribe"
     Get each release as it ships with the [Adapters RSS feed](https://docs.limacharlie.io/10-release-notes/adapters.xml).
 
+## 2026-12-27
+
+### Adapters 1.32.78
+
+Covers every change since 1.32.74.
+
+#### Breaking Changes
+
+These two changes correct data that arrived wrong. Check your detection rules, saved queries and outputs before you upgrade if you use either adapter.
+
+- BigQuery: events now use the column names of your query's result. Before, values were named after the table's columns in order, so a query that selected, renamed or reordered columns could put values under the wrong names. `RECORD` columns are now objects instead of lists. `DATE`, `TIME`, `DATETIME`, `NUMERIC` and `BIGNUMERIC` values are now readable text, such as `2026-12-25` and `12.5`, instead of base64. Rules that match the old names or values need updating.
+- IMAP: `max_body_size` is now a size in bytes for each attachment that is uploaded as an artifact. A larger attachment is not uploaded, and the adapter logs a warning. The email itself is always sent whole. Before, the option counted the parts of the email: a value of `1` emptied every email, and other values limited nothing. If you set this option, check that the value is the size you want.
+
+#### Improvements
+
+- BigQuery: `query_interval` is checked when the adapter starts and must be longer than 0. It can be left out when `is_one_time_load` is `true`.
+- Security updates: the adapters are built with Go 1.27.5 and an updated `golang.org/x/net`.
+
+#### Bug Fixes
+
+- Windows service: an adapter installed with `-install` and a cloud-managed configuration no longer stops when it starts. It gets its configuration from LimaCharlie and follows later changes.
+- File: with `no_follow`, each file is read once and later additions are not sent. A file that is replaced or rewritten is read again. Before, later additions were still sent, and with `inactivity_threshold` also set the whole file could be sent again.
+- SentinelOne: a connection that breaks off during a response is retried instead of stopping the adapter.
+- Container images for Zeek, Zeek extraction and Kubernetes Pods contain the adapter version that their tag names. They could contain an older one.
+
+---
+
+## 2026-12-17
+
+### Adapters 1.32.74
+
+Covers every change since 1.32.69.
+
+#### New Features
+
+- Syslog: filter data before it is sent to LimaCharlie. `allowed_sources` and `denied_sources` take IP addresses or CIDR ranges, and `drop_patterns` takes regular expressions matched against each raw line. Dropped data never leaves the adapter host, and a summary of what was dropped is logged every 5 minutes. See [Filtering before data is sent](../2-sensors-deployment/adapters/types/syslog.md#filtering-before-data-is-sent).
+- Syslog: octet-counted framing (RFC 6587) is accepted over TCP and TLS, and detected automatically. Some senders, such as firewalls in reliable TLS mode, put no line break between messages. The adapter used to buffer such a stream without sending or logging anything. See [Message framing over TCP and TLS](../2-sensors-deployment/adapters/types/syslog.md#message-framing-over-tcp-and-tls).
+- `--version` (or `-V`) prints the adapter's version and exits. The version is also in the first line the adapter logs when it starts.
+
+#### Improvements
+
+- Syslog: a message received over TCP or TLS is limited to 1 MiB by default. A larger one is discarded with a warning. Set `max_message_size` (in bytes) to accept larger messages.
+- Cloud-managed configurations: an update that cannot be decoded is refused, and the running adapter is left alone. If the adapter does not start with a new configuration, it goes back to the last one that worked.
+- Command line: an invalid list index, such as `list[x]` or `list[-1]`, is now an error instead of being ignored.
+- Updated two dependencies with known vulnerabilities: `klauspost/compress` (GHSA-fpmh-frq8-7rj8) and `go-openapi/swag/yamlutils` (GHSA-hwp8-w8pv-xq8f).
+
+#### Bug Fixes
+
+- JSON configuration files: each adapter in the file is no longer started twice, which could send events twice or fail to open a listening port.
+- Cloud-managed configurations: a field removed in the cloud no longer keeps its previous value, and a change of `sensor_type` is applied. If the adapter stops on its own after an update, the process now exits so that a supervisor can restart it.
+- Kubernetes Pods: log lines are no longer sent twice for pods created while the adapter starts, or when logs are rotated. Lines are no longer lost when an older log is deleted or a container restarts.
+- Syslog and stdin: a line of a single character is no longer sent empty, and a line no longer loses its last character when that character arrives in a separate read.
+- Syslog over UDP: messages larger than 16 KiB are no longer truncated.
+- Microsoft 365: an error reported while the adapter is still retrying no longer restarts a cloud-hosted adapter, which made it lose track of the content it had left to retry.
+- Command line: in a list of strings, values such as `404` or `true` are kept as strings, and list indexes given out of order no longer crash the adapter.
+
+---
+
 ## 2026-12-02
 
 ### Adapters 1.32.69

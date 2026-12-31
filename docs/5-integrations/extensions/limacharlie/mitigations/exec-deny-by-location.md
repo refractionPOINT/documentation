@@ -24,7 +24,17 @@ The `target` takes two new forms. **Both are allowed only with a `parent`.** Wit
 | `{path_prefix}` | The child's file is under this directory. A Windows prefix ends `\`, a macOS prefix ends `/`. |
 | `{prefix_class}` | The child's file is in a kind of place the sensor works out on the host. |
 
-The other target forms work as before: on Windows `{path}`, `{path, sha256}` and `{class: shells}`; on macOS `{path, sha256}`, `{app, version_below}`, `{team_id, signing_id}` and `{class: shells}`.
+The other target forms name the program itself:
+
+| Target | Platform | What it matches |
+| --- | --- | --- |
+| `{path}` | Windows | The program at that path. |
+| `{path, sha256}` | Windows, macOS | The program at that path when its content has one of the listed hashes: 1 to 16 SHA-256 hashes, in lowercase hex. |
+| `{app, version_below}` | macOS | The application bundle at that path (ending in `.app`) while its version is lower than `version_below`, which is 1 to 5 numbers separated by dots. |
+| `{team_id, signing_id}` | macOS | Every program with that code signature. `team_id` is 10 characters, capital letters and digits. Apple's own programs and the sensor are refused. |
+| `{class: shells}` | Windows, macOS | The shells and script tools listed below. It needs a `parent`. |
+
+On Windows, `shells` is `cmd.exe`, `powershell.exe`, `powershell_ise.exe`, `pwsh.exe`, `wscript.exe`, `cscript.exe`, `mshta.exe`, `certutil.exe`, `bitsadmin.exe` and `wmic.exe`. On macOS it is `sh`, `bash`, `zsh`, `dash`, `csh`, `tcsh` and `ksh` in `/bin/`, and `osascript`, `curl`, `nc`, `python3`, `perl` and `ruby` in `/usr/bin/`.
 
 ### Location classes
 
@@ -44,6 +54,7 @@ A `path_prefix` target follows the same rules as a `path_prefix` parent on that 
 - Windows: a drive path, or one starting `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramData%` or `%SystemDrive%`, ending `\`. macOS: an absolute path ending `/`.
 - A prefix that is too broad is refused with `prefix_too_broad`: a drive root, `%ProgramFiles%\`, `Windows\System32\`, `Users\` and similar on Windows, and on macOS a prefix with fewer than two components or one of the shared directories such as `/Applications/Utilities/`, `/usr/local/bin/` or `/opt/homebrew/`.
 - The sensor's own directories are refused (`self_protected`).
+- On Windows, a prefix with a folder named `OpenSSH` in its path holds the SSH server, and is refused with `remote_access_loss_not_allowed` unless the record sets `allow_remote_access_loss: true` in the action's `args`. The same holds for a `{path}` parent or target that is `sshd.exe`, `sshd-session.exe`, `winrshost.exe` or `wsmprovhost.exe`, the programs that run remote sessions: a deny under them can cut remote access to the host.
 - A prefix under a protected root is refused: `%SystemRoot%`, `Windows Defender`, `Windows Defender Advanced Threat Protection` and `WindowsApps` on Windows; `/System/`, `/bin/`, `/sbin/`, `/usr/` (except `/usr/local/`), `/Library/Apple/` and `/private/var/db/` on macOS. A Windows or Apple program can only ever be a `class: shells` target, under a parent.
 - A prefix with a symbolic link or reparse point in an existing component is refused at the host (`symlink_in_path`). A prefix whose directory does not exist yet is applied anyway: the point is a place where a file may appear.
 
@@ -74,7 +85,7 @@ enforcement: enforce
 status: draft
 ```
 
-On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`.
+On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`. A `path_prefix`, of the parent or the target, that is in `/private/tmp/`, `/private/var/tmp/` or `/private/var/folders/`, or that holds one of them, is refused with `prefix_too_broad`. To block children in temporary folders, use `{prefix_class: temp}` as the target.
 
 ## How it is judged
 
@@ -90,13 +101,13 @@ When the rule refuses a program, the sensor reports it: `mitigation.blocked` wit
 
 `windows_exec_deny` can be monitored with every target form, the new ones included. The program starts, and the sensor reports a would-block for each start that an enforced rule would have refused. See [Monitor mode](monitor.md).
 
-macOS `exec_deny` cannot be monitored in this version, with any target form. A record or proposal that asks to monitor it is refused with `monitor_unsupported`, and a record that does not set `enforcement` enforces.
+macOS `exec_deny` cannot be monitored in this version, with any target form. A record or proposal that asks to monitor it is refused with `monitor_unsupported`, and a record that does not set `enforcement` is refused with `enforcement_required`. Write `enforcement: enforce`.
 
 ## What it needs
 
 - **Windows:** a sensor whose driver can judge a child by location. A driver that cannot answers `unsupported` with `exec_enforcer_unavailable` ("the driver cannot judge a child by location").
 - **macOS:** a sensor whose system extension can, approved and with Full Disk Access. Otherwise `unsupported`, `exec_enforcer_unavailable`.
-- **A sensor release that includes these forms**<!-- MIN_SENSOR_VERSION: first sensor version with the exec deny location forms (path_prefix, prefix_class), Windows and macOS -->. A sensor that predates them refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
+- **A sensor release that includes these forms** (5.6.0 or later, on Windows and macOS). On Windows that is driver 5.6.0, which ships with the sensor. The other target forms need 5.5.0 or later. A sensor that predates the location forms refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
 
 `sensor_too_old` and `exec_enforcer_unavailable` are not final. The engine asks the host again on a later proposal once 7 days have passed since the answer, so a host that was upgraded is picked up without changing the record.
 
@@ -105,7 +116,7 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 - A location is where the child's **file** is, not the working directory it was started in. A program copied to a local directory first is not matched by `network`.
 - `network` on Windows covers the network file systems the operating system reports as such. A program reached through a mapped drive or a UNC path is covered.
 - The record language has no way to refuse "everything except this directory". A rule names the places to refuse.
-- At most 64 `windows_exec_deny` rules per Windows sensor, and 64 `exec_deny` rules per macOS sensor.
+- At most 64 `windows_exec_deny` rules per Windows sensor, and 64 `exec_deny` rules per macOS sensor. A rule past that is `failed` with `host_write_failed`, and the detail says the limit was reached.
 
 ## Reference
 
@@ -115,6 +126,6 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 | New `target` forms | `{path_prefix}` and `{prefix_class}`, each only with a `parent`. |
 | `prefix_class` | `network`, `downloads`, `temp`, `appdata` (Windows only). |
 | Monitorable | `windows_exec_deny`: yes. `exec_deny`: no. |
-| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `path_not_absolute`, `path_traversal`, `monitor_unsupported` (monitoring macOS `exec_deny`). |
+| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `remote_access_loss_not_allowed` (Windows: the SSH server's folder or a remote-session program, without `allow_remote_access_loss: true`), `path_not_absolute`, `path_traversal`, `monitor_unsupported` (monitoring macOS `exec_deny`). |
 | Host and engine reasons | `symlink_in_path`, `exec_enforcer_unavailable`, `members_truncated`, `sensor_too_old` (engine). |
 | Events | `mitigation.blocked` and `mitigation.would_block`, `kind: exec`. |
