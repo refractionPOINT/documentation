@@ -150,6 +150,7 @@ below).
 | `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this. What only stops something never gets `REVISION_CHANGED`: a cancel, a denial, a revocation and the drop of a held action take effect whatever revision you name. An approval, a clear and a send need the current one. |
 | `NOT_FOUND` | No such object in this organization, or its retention ended. For the activation status of a workflow, `record` names the missing workflow or policy record, if you may read records of that kind. |
 | `NOT_ALLOWED` | The caller or the policy does not allow this |
+| `ACL_CONTENT_RESTRICTED` | The run is [restricted](operations.md#restricted-runs) by an `acl:` scope that the caller does not hold. `message` names the scopes. |
 | `NOT_ACTIVE` | The workflow has no live release |
 | `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run. With `field` `children.<alias>`, that [child workflow](language.md#subflow) is paused. For a decision, only an approval is refused for this, or for a lower limit (`LIMIT_REACHED`): a [denial is still accepted](operations.md#when-the-policy-changed-while-the-run-waited). |
 | `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |

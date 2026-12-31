@@ -582,6 +582,8 @@ Put the mapping and the sample data in one YAML or JSON file:
 - `indexing`: optional, the same content as `client_options.indexing`.
 - `hostname`: optional, the hostname to use when the mapping does not set one. Defaults to `validation-test`.
 
+The file can hold up to 10 MB, 1000 sample events, 100 mappings and 50 indexing rules, and processing it must take less than 30 seconds.
+
 Then run it with the platform the adapter uses (`client_options.platform`):
 
 === "Text with a regular expression"
@@ -675,7 +677,7 @@ When the request itself is invalid, the command fails with `API error (400)` and
 
 ### Checking the Adapter Configuration
 
-The adapter checks its configuration when it starts, and exits with an error if something is missing or invalid, for example `missing oid`, `missing installation_key` or `missing platform`. It has no dry-run mode. To check a new configuration, run the adapter in the foreground and look for:
+The adapter has no dry-run mode. When it starts with a missing or invalid setting, it exits with an error, either from its own checks or from LimaCharlie refusing the connection. To check a new configuration, run the adapter in the foreground and look for:
 
 1. The `Configs in use` block, which shows the configuration the adapter actually loaded.
 2. A `usp-client connected` line, which means LimaCharlie accepted the connection.

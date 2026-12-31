@@ -53,7 +53,7 @@ The pricing forms:
 | One or more keys, such as `edr` | The product keys to look up in the Pricing API. |
 | `included with ...` | Part of another product or of every organization, with no separate line. |
 | `free` | The docs state there is no charge. |
-| `marketplace listing ...` | Not in the Pricing API yet. The terms are on the extension's listing in the Add-ons marketplace. |
+| `marketplace listing ...` | This page names no Pricing API key for it. Look for the extension in the Pricing API response first. If it is not there, the terms are on its listing in the Add-ons marketplace. |
 | `pricing page` | Not in the Pricing API yet. Check the [pricing page](https://limacharlie.io/pricing). |
 
 ## Endpoints
@@ -104,7 +104,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Vulnerability Reporting {#vulnerability-reporting}
 
-- What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
+- What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first. It also covers .NET Framework, Microsoft 365 Apps, SharePoint and Edge on Windows, and flags installed software that is past its vendor's end of life.
 - Good fit for: Organizations that want to know which computers need patching.
 - Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing beyond the sensors.
@@ -202,7 +202,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: A Varist license key, and an event collection rule that lists the Varist events.
 - Onboarding: `optional`
 - Set up: [Varist Hybrid Analyzer](5-integrations/extensions/limacharlie/varist.md)
-- Pricing: marketplace listing for `ext-varist`
+- Pricing: `varist_hybrid_analyzer`
 
 ### YARA scanning {#yara}
 
@@ -610,13 +610,12 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 ### Workflows (experimental) {#workflows}
 
 - What it does: Runs automation written as a tested Python project in response to detections, webhooks, schedules or API calls. Batches events per entity with delays, keeps shared tables and live feature flags, asks people to approve actions and tells them when an approval waits, catches failed steps in the flow, calls outside HTTP services and the actions of any subscribed extension, and replays recorded runs without repeating writes. A project is published once per region and deployed by writing two Hive records, so any IaC tool deploys it to many organizations; detections from many organizations can feed one home organization. Health events go to the deployment stream, and releases roll back with one write.
-- Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one workflow across many customer organizations from Git. Confirm access for the organization before proposing Workflows.
+- Good fit for: Nobody yet. Workflows is in development and not open to customers, so don't propose it. Once it opens: teams that need repeatable automation across services, and service providers running one workflow across many customer organizations from Git.
 - Requires: none
 - Works with: [Git Sync](#git-sync) and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows) to deploy the records, and [AI Sessions](#soc-bots) to build a workflow with the Assistant, and [Cloud Security](#cloud-security) to look up the people and machines behind an alert, and the ServiceNow and HaloPSA [extensions](#third-party-extensions) with [Cases](#cases) to keep a case and its ticket together from a starter.
-- You provide: An enabled organization, explicit workflow permissions, a tested project and the policy grants. Supply credential references separately for provider operations.
+- You provide: Explicit workflow permissions, a tested project and the policy grants. Supply credential references separately for provider operations.
 - Onboarding: `advanced`
 - Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md), [Publish and activate](3-detection-response/workflows/releases.md), [Multiple organizations](3-detection-response/workflows/multi-org.md)
-- Console: **Workflows** in the beta sidebar
 - CLI: `limacharlie workflow`
 - Pricing: pricing page
 
