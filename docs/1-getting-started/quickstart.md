@@ -19,17 +19,17 @@ Let's get started!
 
 LimaCharlie organizations are isolated tenants in the cloud, conceptually equivalent to "projects". They can be configured to suit the needs of each deployment.
 
-After accepting the initial Terms of Service, you'll be offered a prompt to create an organization in a selected `Region` with a globally unique `Name`.
+After accepting the initial Terms of Service, you're asked what you want to protect first. For this guide, choose **Endpoints**. Then name your organization (the name must be globally unique) and select the region where its data is stored.
 
 Region Selection
 
 The region that you select for an organization is permanent. Please also consider regulatory requirements for you and/or your customers' data.
 
-Once the organization is created, you'll be forwarded to our initial dashboard and Sensor list, which will be empty and ready for the next step.
+Once the organization is created, the sensor setup flow opens by itself, ready for the next step. If you close it, you land on the Sensors page, where you can open it again.
 
 ## Deploying a Sensor
 
-From the Sensors page in your new organization, click `Add Sensor` to open the setup flow for new sensors. Generally speaking, Sensors are executables that install on hosts and connect them to the LimaCharlie cloud to send telemetry, receive commands, and other capabilities.
+If the setup flow is not already open, click `Install a sensor` on the Sensors page of your new organization. Once the organization has a sensor, the button is `Add Sensor`. Generally speaking, Sensors are executables that install on hosts and connect them to the LimaCharlie cloud to send telemetry, receive commands, and other capabilities.
 
 Sensors Overview
 
@@ -37,10 +37,9 @@ For a full overview of types of sensors and their capabilities, check out Sensor
 
 The setup flow should make this process straightforward. For example's sake, let's say we're installing a sensor on a Windows 10 (64 bit) machine we have in front of us.
 
-- Choose the Windows sensor type
-- Create an Installation Key - this registers the executable to communicate securely with your organization
-- Choose the `64 bit (.exe)` installer
-- Follow the on-screen instructions to execute the installer properly
+- Choose Windows, if the Windows instructions are not already shown
+- In a new organization, the Installation Key is created for you and already filled into the install command. It ties the sensor to your organization. If your organization already has keys, you may be asked to select one
+- Open PowerShell as an administrator and run the command shown. Or open the `installer` tab, download the `x86-64 (.exe)` installer and run it with the argument shown
 - See immediate feedback when the sensor registers successfully with the cloud
 
 Potential Issues

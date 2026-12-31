@@ -12,7 +12,7 @@ Collects your Anthropic organization as an AI-security surface: the member
 directory (including pending invites — staged seats that have never logged in),
 workspaces, and API keys from the Console plane, plus — for Claude
 Enterprise organizations — enforced security settings and a per-key/per-user
-activity feed that powers dormancy findings.
+activity feed that supplies last-activity timestamps.
 
 **Auth model:** two independent credential planes, **either of which can stand
 alone**:
@@ -20,7 +20,7 @@ alone**:
 | Plane | Credential | Gives |
 |---|---|---|
 | **Console Admin API** | Admin key `sk-ant-admin01-…` | Members, workspaces, API keys |
-| **Enterprise Compliance API** | Compliance key `sk-ant-api01-…` with read-only scopes | Enforced-settings posture, activity feed (last-used per key/user) |
+| **Enterprise Compliance API** | Compliance key `sk-ant-api01-…` with read-only scopes | Enforced-settings posture, activity feed (last audited action per key/user) |
 
 Connect one or both. Findings degrade gracefully to whatever plane is
 connected.
@@ -87,7 +87,7 @@ Compliance scopes only, restricted to their own organization.
 | Scope | Unlocks |
 |---|---|
 | `read:compliance_org_data` | Enforced organization security settings |
-| `read:compliance_activities` | The activity feed — per-key and per-user last-used, which drives dormancy findings |
+| `read:compliance_activities` | The activity feed: the last audited action per key and per user. It does not include API usage, so it does not drive dormancy findings |
 
 Those two are the whole ask. Anthropic's `read:analytics` scope is **not used by
 this connector today** — no usage-analytics endpoint is called, so adding it
@@ -194,7 +194,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `workspaces` | ✅ *(Console)* | Workspace inventory unreadable. |
 | `api_keys` | ✅ *(Console)* | API-key inventory unreadable. |
 | `compliance_settings` | ✅ only when Compliance is the **sole** plane | Enforced organization security-settings posture unavailable. |
-| `activity_feed` | — | Per-key/per-user last-used (dormancy) unavailable. |
+| `activity_feed` | — | Per-key/per-user last-activity timestamps unavailable. |
 | `console` | — | Informational: reports that the Console plane is not configured and what that costs. |
 | `compliance` | — | Informational: reports that the Compliance plane is not configured and what that costs. |
 
@@ -205,7 +205,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `auth` fails on the Console key | A workspace key (`sk-ant-api01-…`) was used as the Admin key | Create an Admin key (`sk-ant-admin01-…`) under *Claude Console → Settings → Admin keys* |
 | Compliance checks fail with 401/403 | The key lacks a required scope, the scope set is fixed at creation, or the Compliance API is not enabled for the organization | A 403 lists the scopes the key has and the scopes the endpoint needs; create a new key with the missing scope |
 | *"anthropic_org_uuid is required"* | Compliance-only connection with no org UUID | Set `anthropic_org_uuid` |
-| Dormancy findings never appear | The activity feed is unavailable, or covers only part of the window | Connect the Compliance plane. A partial feed never asserts "unused" — absence of data is treated as unknown, not as dormant |
+| Dormancy findings never appear | Expected. The activity feed holds audited actions, not API usage, so dormancy is not assessed for Anthropic | None needed |
 
 ## Optional: workload identity federation inventory
 

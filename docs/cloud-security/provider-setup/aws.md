@@ -317,9 +317,10 @@ aws_role_session_name: acme-security-audit
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the AWS-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The AWS-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -338,7 +339,104 @@ the AWS-specific checks follow.
 | `ai_services` | — | SageMaker / Bedrock inventory unavailable. |
 
 With `SecurityAudit` + `ViewOnlyAccess`, every optional surface above also
-passes — no extra policies needed.
+passes. The two `organizations` checks also need a role in the management
+account or in a delegated administrator account.
+
+### Compliance and posture checks
+
+The report also lists the checks below. All of them are optional: a failure
+leaves the named rules **not assessed**, and never fails the connection. Where a
+check covers several services, its error names the calls that were refused. A
+check passes when the account simply has nothing of that kind, such as no EKS
+cluster.
+
+`SecurityAudit` grants every permission in these tables except
+`cloudhsm:DescribeClusters`. If you wrote your own policy, use the tables to see
+what to add. Many checks make one representative call, so grant every permission
+listed, not only the one named in an error.
+
+#### Baseline inventory
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `cloudtrail_configuration` | `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors` | Trail inventory, logging status and management-event selectors. |
+| `s3_default_encryption` | `s3:GetEncryptionConfiguration` | The default encryption setting of each bucket. |
+| `ecr` | `ecr:DescribeRepositories`, `ecr:DescribeImages` | Container image inventory: repositories, tags and digests. |
+| `eks` | `eks:ListClusters`, `eks:DescribeCluster`, `eks:ListNodegroups`, `eks:DescribeNodegroup` | EKS cluster posture: control plane exposure, audit logging, Secrets encryption and node groups. |
+| `eks_access_entries` | `eks:ListAccessEntries`, `eks:ListAssociatedAccessPolicies` | The list of principals with cluster-admin access. It reads as unknown, never as empty. |
+| `inspector_administrator` | `organizations:ListDelegatedAdministrators` | Which account administers Inspector for the organization. A member account that leaves the organization then keeps its container image findings open. AWS also refuses this call to a role outside the management account and the delegated administrators, and no IAM permission fixes that. |
+
+#### Identity and account
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `iam_governance_account` | `iam:GetAccountSummary`, `iam:GetAccountPasswordPolicy`, `iam:ListVirtualMFADevices`, `iam:ListServerCertificates`, `iam:ListEntitiesForPolicy` | Root MFA and root access key checks, the password policy, expired server certificates, and whether anyone holds the AWS Support access policy. |
+| `iam_governance_credential_report` | `iam:GenerateCredentialReport`, `iam:GetCredentialReport` | Console user counts, unused credentials and the root user's last use. |
+| `iam_governance_policies` | `iam:GetAccountAuthorizationDetails` | Policies that grant full administrator access, every action of a service, or decryption with every KMS key, and permissions attached directly to users. |
+| `account_security_contact` | `account:GetAlternateContact` | Whether the account has a security contact. |
+| `access_analyzer` | `access-analyzer:ListAnalyzers` | Whether IAM Access Analyzer is enabled. |
+
+#### Logging and detection
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `logging_trails` | `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors` | The CloudTrail rules, including trail status and data events. |
+| `logging_detection` | `config:DescribeConfigurationRecorders`, `guardduty:ListDetectors`, `securityhub:DescribeHub` | Whether AWS Config, GuardDuty and Security Hub are enabled. |
+| `logging_monitoring` | `logs:DescribeMetricFilters`, `cloudwatch:DescribeAlarmsForMetric`, `sns:ListSubscriptionsByTopic` | The CIS monitoring controls (section 5): metric filters, alarms and their subscribers. |
+
+#### Network
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `network_vpc` | `ec2:DescribeVpcs`, `ec2:DescribeFlowLogs`, `ec2:DescribeNetworkAcls`, `ec2:DescribeRouteTables`, `ec2:DescribeVpcPeeringConnections`, `ec2:DescribeTransitGateways`, `ec2:DescribeClientVpnEndpoints` | The VPC flow log, default security group, network ACL, peering, transit gateway and Client VPN rules. |
+
+#### Compute
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `compute_imds_defaults` | `ec2:GetInstanceMetadataDefaults` | The account's default for IMDSv2. |
+| `compute_ebs_default_encryption` | `ec2:GetEbsEncryptionByDefault` | Whether new EBS volumes are encrypted by default. |
+| `compute_snapshot_bpa` | `ec2:GetSnapshotBlockPublicAccessState` | Whether public sharing of EBS snapshots is blocked. |
+| `compute_ami_bpa` | `ec2:GetImageBlockPublicAccessState` | Whether public sharing of AMIs is blocked. |
+| `compute_ssm_sharing_setting` | `ssm:GetServiceSetting` | Whether public sharing of SSM documents is blocked. |
+| `compute_ebs_exceptions` | `ec2:DescribeVolumes`, `ec2:DescribeSnapshots`, `ec2:DescribeImages` | Unencrypted volumes, public snapshots and public AMIs. |
+| `compute_launch_templates` | `ec2:DescribeLaunchTemplates`, `ec2:DescribeLaunchTemplateVersions` | The instance metadata settings of launch templates. |
+| `compute_ecs` | `ecs:ListClusters`, `ecs:ListServices`, `ecs:DescribeServices`, `ecs:DescribeTaskDefinition` | ECS services and task definitions. |
+| `compute_codebuild` | `codebuild:ListProjects`, `codebuild:BatchGetProjects` | CodeBuild projects. |
+| `compute_ssm_documents` | `ssm:ListDocuments`, `ssm:DescribeDocumentPermission` | The SSM documents you own and who they are shared with. |
+
+#### Storage, keys and messaging
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `s3_account_pab` | `s3:GetAccountPublicAccessBlock` | Whether S3 Block Public Access is on for the whole account. |
+| `kms_keys` | `kms:ListKeys`, `kms:DescribeKey`, `kms:GetKeyRotationStatus`, `kms:GetKeyPolicy` | Customer-managed KMS keys, their rotation and their policies. |
+| `efs` | `elasticfilesystem:DescribeFileSystems`, `elasticfilesystem:DescribeFileSystemPolicy` | EFS file systems. |
+| `sqs_sns` | `sqs:ListQueues`, `sqs:GetQueueAttributes`, `sns:ListTopics`, `sns:GetTopicAttributes`, `sns:ListSubscriptions` | SQS queues and SNS topics. |
+| `glue_catalog` | `glue:GetDatabases`, `glue:GetDataCatalogEncryptionSettings`, `glue:GetResourcePolicy` | The Glue Data Catalog. |
+| `backup_vaults` | `backup:ListBackupVaults`, `backup:GetBackupVaultAccessPolicy` | AWS Backup vaults and their access policies. |
+| `dynamodb_depth` | `dynamodb:ListTables`, `dynamodb:DescribeContinuousBackups`, `dynamodb:GetResourcePolicy` | DynamoDB point-in-time recovery and table policies. |
+
+#### Databases and managed data services
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `rds_snapshots` | `rds:DescribeDBSnapshots`, `rds:DescribeDBSnapshotAttributes` | Public and unencrypted RDS snapshots. |
+| `rds_proxies` | `rds:DescribeDBProxies` | RDS proxies that accept connections without TLS. |
+| `rds_subnet_routes` | `ec2:DescribeRouteTables` | RDS instances in a subnet that routes to an internet gateway. |
+| `database_analytics` | `redshift-serverless:ListWorkgroups`, `elasticache:DescribeReplicationGroups`, `es:ListDomainNames`, `kafka:ListClustersV2`, and the other read permissions of those services | Redshift Serverless, ElastiCache, OpenSearch and MSK. Only the services named in the error are lost. |
+| `dms` | `dms:DescribeReplicationInstances`, `dms:DescribeEndpoints` | DMS replication instances and endpoints. |
+| `mq` | `mq:ListBrokers`, `mq:DescribeBroker` | Amazon MQ brokers. |
+| `emr` | `elasticmapreduce:GetBlockPublicAccessConfiguration` | Whether EMR block public access is on. |
+| `transfer` | `transfer:ListServers`, `transfer:DescribeServer` | Transfer Family servers. |
+| `workspaces` | `workspaces:DescribeWorkspaces` | WorkSpaces volume encryption. |
+
+#### Post-quantum readiness
+
+| Check | Permissions | What you lose without it |
+|---|---|---|
+| `pqc_ec2` | `ec2:DescribeKeyPairs`, `ec2:DescribeVpnConnections` | The [post-quantum](../pqc-readiness.md) rules for EC2 key pairs and Site-to-Site VPN connections. |
+| `pqc_cloudhsm` | `cloudhsm:DescribeClusters` | CloudHSM clusters in the post-quantum inventory. Neither managed policy grants this permission, so this check fails on the standard setup. Add the permission to the role if you use CloudHSM. |
 
 !!! note "Why `front_doors` probes more than one call"
     Lambda's exposure verdict needs three separate grants —
@@ -362,14 +460,21 @@ sits in the organization tree and every **service control policy** and
 itself, plus each organizational unit above it, plus the root. The policy
 documents are stored verbatim, each labelled with the level it is attached at.
 
-!!! warning "Collected, not yet applied"
-    These policies are **inventory today, not part of the access calculation**.
-    Permission and attack-path answers are still the union of the permissions
-    that were *granted*, without subtracting what an SCP forbids — so they can
+!!! note "How the policies are applied"
+    These policies are part of the access calculation. A grant no longer counts
+    as access or admin when an applicable SCP or RCP denies everything it allows,
+    or when an allow-list never permits it. The grant stays visible with its
+    verdict and the policy that decided it. Role-assumption links are not
+    narrowed by these policies.
+
+    Only policies that were read in full are applied. Where the organization
+    chain cannot be read, or a policy document is too large to store, access
+    answers stay the union of the permissions that were *granted*, so they can
     over-state access. If the collection role cannot read the policies at all,
     that is reported as a finding ("effective-permission analysis is
-    unconstrained") rather than left implicit. The one place the policies are
-    used today is deciding which regions and services to skip, described in
+    unconstrained") rather than left implicit.
+
+    The policies also decide which regions and services to skip, described in
     [Organization policies that block reads](#organization-policies-that-block-reads).
 
 Collecting them uses these read-only actions on the role named by
@@ -439,6 +544,8 @@ policy denies:
 - API Gateway REST, HTTP and WebSocket APIs
 - SageMaker endpoints
 - Bedrock agents, AgentCore runtimes and Q Business applications
+- ECS services and the task definitions they run
+- Inspector findings
 
 Some of these also read a related service for detail, such as the security
 groups and WAF associations of a load balancer, or the IAM role of a Lambda
@@ -450,11 +557,10 @@ So in an account locked to `eu-north-1`, these are read in `eu-north-1`. Before,
 a refused first region could stop the whole service, and the allowed region was
 never read.
 
-Everything else behaves as before. Other collectors and checks (ECS and
-Inspector findings, for example) still try every region. A refusal there still shows as
-a failed check under **Needs attention**, even when an SCP you recognize is the
-cause. Adding a permission to the role only fixes a refusal that is a real
-permission gap.
+Everything else behaves as before. Other collectors and checks still try every
+region. A refusal there still shows as a failed check under **Needs attention**,
+even when an SCP you recognize is the cause. Adding a permission to the role only
+fixes a refusal that is a real permission gap.
 
 A policy shape Cloud Security cannot interpret blocks nothing. The scan then
 behaves as it did without this feature. The organization's management account
@@ -491,10 +597,12 @@ Only the first is fixed by adding a permission.
 - **Other regions are unaffected.** A service denied in one region is still
   read in every allowed region.
 
-**Current limitation.** In an account locked to some regions, a resource
-deleted in an allowed region is not removed from the inventory yet. It stays as
-last seen while the lock is in place. Once the lock is lifted, removal follows
-[the two-sweep rule](../providers.md#when-a-deleted-resource-disappears).
+**Deleted resources.** In an account locked to some regions, a resource deleted
+in an allowed region is removed from the inventory under
+[the two-sweep rule](../providers.md#when-a-deleted-resource-disappears), as
+long as the sweep read that region completely and nothing else in the same
+collector failed. Resources in a blocked region, and items that are not tied to
+a region, stay as last seen while the lock is in place.
 
 ### Account-wide reads
 
@@ -541,6 +649,9 @@ reduces them further.
 | **Needs attention** shows a permission to add | The role lacks a read permission, or an SCP denies a collector that does not skip blocked scopes yet | Add the permission to the role (and to member-account roles) only if no SCP denies the call. For a region lock, set `aws_regions` to the allowed regions |
 
 ## Private ECR images
+
+!!! note "Not available yet"
+    Scanning private images in Amazon ECR is not available yet, even with the permissions below.
 
 To scan private images in Amazon ECR, add these permissions to the **assumed role** used by this connection:
 

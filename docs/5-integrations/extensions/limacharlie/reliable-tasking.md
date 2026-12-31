@@ -11,12 +11,13 @@ When you create a reliable task, the extension:
 3. Retries delivery every time a targeted sensor reconnects to the cloud (on its `CONNECTED` event).
 4. Removes the queued task for a sensor once that sensor confirms receipt of the command.
 
-Two properties follow from this design that are worth understanding:
+Three properties follow from this design that are worth understanding:
 
 - **Delivery only happens while a sensor is connected.** Tasks are never pre-staged on an offline sensor; a task queued for an offline sensor exists only in the extension's queue until the sensor reconnects.
 - **The TTL is evaluated at delivery time.** At every delivery attempt, expired tasks are skipped. If a sensor is offline for the entire TTL and reconnects afterwards, the task is *not* delivered — the extension has given up on it.
+- **A command can run more than once.** A task is sent again at each reconnection until its receipt reaches the cloud, so a sensor that ran the command and lost its connection before the receipt arrived is sent the same task again. The sensor recognizes a task it has already received and does not run it again, but it keeps only the 10 most recent of them in memory and forgets them all when it restarts. Queue commands that are safe to run twice.
 
-> **Note:** The sensor commands `restart` and `upgrade_core` do not produce a receipt from the sensor, so they are considered confirmed (and removed from the queue) as soon as they are successfully sent to a connected sensor.
+> **Note:** The sensor command `restart` does not produce a receipt from the sensor, so it is considered confirmed (and removed from the queue) as soon as it is successfully sent to a connected sensor. `upgrade_core` is different: the command is accepted only with `--beta`, and `upgrade_core --beta` produces a receipt like any other command and stays queued until the sensor confirms it.
 
 ## Enabling the Reliable Tasking Extension
 
@@ -65,7 +66,7 @@ All parameters are provided in the request body as URL-encoded form data. The `d
 **Optional Parameters:**
 
 - `context`: An identifier that will be reflected in the `investigation_id` of the corresponding `RECEIPT` or `_REP` event, allowing you to craft D&R rules based on the response
-- `ttl`: Time-to-live in seconds - how long the extension should keep trying to deliver the task to sensors that haven't acknowledged it. Defaults to 1 week (604800 seconds). There is no minimum value; short TTLs (even a few seconds) are valid and are a supported way to bound how late a task may be delivered. See [TTL and Delivery Guarantees](#ttl-and-delivery-guarantees).
+- `ttl`: Time-to-live in seconds - how long the extension should keep trying to deliver the task to sensors that haven't acknowledged it. Defaults to 1 week (604800 seconds). The maximum is 180 days (15552000 seconds), and a larger value is lowered to it. There is no minimum value; short TTLs (even a few seconds) are valid and are a supported way to bound how late a task may be delivered. See [TTL and Delivery Guarantees](#ttl-and-delivery-guarantees).
 
 For more details on sensor selector syntax and available fields (`sid`, `plat`, `tags`, `hostname`, `int_ip`, etc.), see the [Sensor Selector Expressions reference](../../../8-reference/sensor-selector-expressions.md).
 
@@ -76,6 +77,7 @@ For more details on sensor selector syntax and available fields (`sid`, `plat`, 
   "task_id": "abc123...",
   "total_sensors": 250,
   "tasked_sensors": 200,
+  "skipped_sensors": 0,
   "queued_sensors": 50
 }
 ```
@@ -83,6 +85,7 @@ For more details on sensor selector syntax and available fields (`sid`, `plat`, 
 - `task_id`: The unique ID for this tasking request across all targeted sensors. Keep it if you may need to [untask](#untask) later or correlate feedback events.
 - `total_sensors`: Number of sensors matched by the targeting criteria.
 - `tasked_sensors`: Sensors that were online and were sent the task immediately.
+- `skipped_sensors`: Sensors that a [resource ACL](../../../7-administration/access/resource-acls.md) keeps the task from. The task is removed from their queue and not tried again. The `task_skipped` events say which sensors and why (see [Monitoring Task Delivery](#monitoring-task-delivery)).
 - `queued_sensors`: Sensors that were offline; the task remains queued for them until they reconnect or the TTL expires.
 
 **Additional Examples:**
@@ -199,6 +202,7 @@ The extension reports its activity as events in your organization through a webh
 - `task_sent`: The task was sent to the sensor (includes `sid` and `task_id`)
 - `task_done`: The sensor confirmed receipt; the task is removed from the queue
 - `task_failure`: Sending the task to a sensor failed (includes the error)
+- `task_skipped`: A [resource ACL](../../../7-administration/access/resource-acls.md) keeps the task from this sensor, so it was removed from the queue and is not tried again. `reason` is `creator_not_member` when the task's creator is not a member of the sensor's scope, or `extension_not_member` when the extension's own API key (named `_ext-reliable-tasking-<uuid>`) is not. In the second case, add that key to the scope and create the task again.
 
 These events can be used in D&R rules to track fleet-wide completion or alert on failures, for example:
 
@@ -244,25 +248,3 @@ value: version
 A single `task` request fans out server-side: the extension resolves the `tag` or `selector` to the full sensor list, queues one task per sensor, and paces the deliveries itself. To send one command to many sensors, make **one** API call with a `tag` or `selector` — do not loop over sensors making one call per `sid`.
 
 Requests to the extension endpoint count against the general API rate limit for the calling credential (500 requests per 60 seconds, 1,000 for a bulk key). See [API Rate Limits](../../../8-reference/api-rate-limits.md). A client exceeding its quota receives an `HTTP 429` response that includes `X-RateLimit-Quota` (requests allowed per window) and `X-RateLimit-Period` (window length in seconds) headers; back off and retry after the window when you receive one. With server-side fan-out, even very large deployments should only need a handful of API calls, keeping you well below the limits.
-
-## Migrating Rule from legacy Service to new Extension
-
-***Note: LimaCharlie has migrated from Services to Extensions. Legacy services are no longer supported.***
-
-The [Python CLI](https://github.com/refractionPOINT/python-limacharlie) gives you a direct way to assess if any rules reference the legacy reliable tasking service and convert them to use the extension.
-
-Command line to preview Reliable Tasking rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-reliable-tasking
-```
-
-A dry-run response (default) will display the rule name being changed, a JSON of the service request rule and a JSON of the incoming extension request change.
-
-To execute the change in the rule, explicitly set `--dry-run` flag to `--no-dry-run`
-
-Command line to execute reliable tasking rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-reliable-tasking --no-dry-run
-```

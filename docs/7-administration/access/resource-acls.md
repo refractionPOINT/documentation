@@ -27,11 +27,11 @@ ACLs are opt-in. An organization with no `acl:` tags behaves exactly as before.
 A few details:
 
 - A restricted hive record comes back with its metadata intact and `data` replaced by `{"acl_restricted": true}`. Its `etag` is computed over that redacted view. Writing the marker back as data, or a conditional write using the redacted `etag`, is rejected, so a sync from a restricted view cannot erase the real content.
-- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope.
+- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. The same goes for a restricted lookup that a Replay request reads with [`use_org_lookups`](../../5-integrations/services/replay.md#reading-your-organizations-lookups). A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope. In an extension request parameter, such as the Playbook extension's `credentials`, the request is refused with `ACL_CONTENT_RESTRICTED`. The scopes checked are those of the user or key that made the request, or the `acl_scopes` of the D&R rule that sent it.
 - Tasking a restricted sensor is refused for every command.
 - A detection is hidden when its sensor, or any sensor that contributed to a stateful detection, is restricted for the caller.
 - Restricted records are dropped from results rather than reported as an error, so searches, timelines and detection lists return fewer rows. Two analysts running the same query can legitimately get different totals.
-- Enforcement on investigation expansion and on what an extension is told about a request only starts once the org has at least one sensor carrying an `acl:` tag. Direct reads of a restricted hive record are gated either way.
+- Enforcement on investigation expansion only starts once the org has at least one sensor carrying an `acl:` tag. What an extension is told about a request is enforced once the org has at least one sensor or Hive record carrying an `acl:` tag, so an organization that tags only Hive records, such as playbooks and secrets, is covered. Direct reads of a restricted hive record are gated either way.
 - Never tag a record that sensors or adapters fetch through the public (unauthenticated) endpoint, such as an external adapter config. That path has no caller to resolve, so it refuses the record and the affected adapters keep running on their last known-good configuration.
 
 ## Permissions
@@ -41,7 +41,7 @@ A few details:
 | `acl.get` | Read scope records and list the resources tagged with a scope |
 | `acl.set` | Create, change and delete scope records, and add or remove any `acl:` tag |
 
-The `Owner` and `Administrator` roles include both. Permissions are stored when a role is assigned, so users who already had one of these roles, and the user who created the org, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
+The `Owner` and `Administrator` roles include both. The user who creates a new organization gets both. Permissions are stored when a role is assigned, so users who got one of these roles before it included these permissions, and the creators of older organizations, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
 
 `acl.set` does **not** grant read access. An administrator who can edit scopes still sees nothing restricted until they add themselves as a member. Since an `acl.set` holder can add themselves to any scope, treat `acl.set` as equivalent to seeing everything and grant it accordingly.
 
@@ -145,7 +145,7 @@ Use it to roll out a scope without locking out analysts or cutting a SIEM feed b
 - The org keeps one error entry per scope, holding the most recent violation. Reports are throttled to about one per scope every 15 minutes.
 - Members of the scope are never reported.
 - Warn-only does not relax tag writes. `acl.set` is still required to add or remove `acl:` tags.
-- Warn-only does not relax D&R rules. `service request`, `extension request` and `start ai agent` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
+- Warn-only does not relax D&R rules. `extension request` and `start ai agent` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
 - Setting `acl_scopes` on an output or D&R rule still requires real membership or `acl.set`.
 - Warn-only does not apply to a disabled or expired record. Those still lock.
 - Outputs are covered too. A record that would have been withheld from an output is normally delivered and reported. The first records after a platform restart may still be withheld for a short time.
@@ -170,7 +170,8 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 - A record reaches the output only if every `acl:` tag on its sensor is listed.
 - To set `acl_scopes`, the caller needs `acl.set` or membership in every listed scope. The check runs when the output is saved. Later membership changes do not affect an existing output.
 - Reading samples of an opted-in output requires membership in all of its scopes.
-- Records with no sensor, such as billing or some deployment events, are not affected.
+- Every deployment event about a sensor (such as `enrollment`, `sensor_clone` or `sensor_crash`), artifact events and artifact detections follow the sensor's `acl:` tags like its other events. A `deleted_sensor` event can arrive without them, because the sensor's tags may already be gone.
+- Records with no sensor, such as billing events, are not affected.
 - Live streams, which the web app and `limacharlie stream` open, carry only the scopes the viewer holds. `acl.set` is not a bypass there, since opening a stream is reading content.
 - Exporting query or Replay results to an output drops **every** restricted record, whatever scopes you hold and whatever the output names. An export is a shared org-level archive, so it is built the same way for everyone.
 - Long-term retention outputs keep everything, including restricted records, so that later searches still enforce correctly. Their samples are not readable through the sample view.
@@ -179,7 +180,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Two response actions send event content outside the platform and are refused on events from restricted sensors: `extension request` and `start ai agent`. [`start workflow`](../../3-detection-response/workflows/triggers.md#from-a-dr-rule) follows the same `acl_scopes` rules, and is also refused on content of which a part couldn't be read for its scopes, whatever the rule lists. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:
@@ -199,9 +200,12 @@ acl_scopes:
 ```
 
 - The action is allowed only when every `acl:` scope on the event's sensor is in `acl_scopes`.
+- This also applies to rules on a sensor's deployment events, its artifacts, detections made from its artifacts, and [scheduled events](../../8-reference/schedule-events.md) that run per sensor. If the tags of a restricted sensor cannot be read for a moment, the action is refused for that event, whatever the rule lists.
+- Rules that an extension installs, for example to turn detections into cases, act on detections from a restricted sensor only when the extension's key is a member of the scope. See [Extensions](#extensions).
 - Changing `acl_scopes` requires `acl.set` or membership in every scope in the new list. Removing all scopes requires `acl.set`.
 - Editing other parts of the rule does not require membership, as long as `acl_scopes` is unchanged. Include `acl_scopes` whenever you rewrite the whole rule. `limacharlie dr set --detect ... --respond ...` writes only `detect` and `respond`, which counts as removing every scope.
 - The rule's scopes are forwarded to the extension, which uses them to decide what the request may reach.
+- A workflow that a rule starts reads with its own API key, which needs membership in the scope to read the sensor's content. Its run stays [restricted to the scope](../../3-detection-response/workflows/operations.md#restricted-runs): others who may read the workflow's runs see that it ran, not what it is about.
 - `report` and `task` actions are not affected. Their results go through channels that are already gated.
 - A refused action does not disable the rule. The refusal shows up as a rate-limited org error naming the rule, the action and the scope, and the rule keeps running for the sensors it is allowed to act on.
 
@@ -233,7 +237,7 @@ Many extensions install their own D&R rules, for example to receive a sensor's r
 
 Membership is matched on the key's name. If an extension's key name ever changes, add the new name to the scope again.
 
-- A playbook tagged with a scope can only be run by the Playbook extension once its key is a member.
+- The Playbook extension refuses to run a playbook tagged with a scope unless the user, key or D&R rule that requested the run holds that scope, and it can read a tagged playbook only once its own key (`_ext-playbook-<uuid>`) is a member. Tag a secret to limit who can use it as a playbook's `credentials`. See [Restricting who can run a playbook](../../5-integrations/extensions/limacharlie/playbook.md#restricting-who-can-run-a-playbook).
 - Extensions also receive the scopes held by the user or rule that made the request, and are expected to honor them.
 - Reliable Tasking checks both. A sensor is skipped with reason `creator_not_member` when the task's creator does not hold the sensor's scopes, and with `extension_not_member` when the extension's key does not. Skipped tasks are not retried; re-create them after fixing membership.
 

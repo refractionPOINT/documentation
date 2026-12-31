@@ -5,6 +5,69 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2026-12-16
+
+### Extensions: Deception is generally available
+
+[Deception](../5-integrations/extensions/limacharlie/deception.md) is generally available. It plants decoy files on endpoints and gives you tokens (links, QR codes, hostnames and documents) to place anywhere. Any use of one is a high-signal alert.
+
+#### Improvements
+
+- **Compatibility:** for containerized sensors on unsupported kernels, the plan and host rollout now report `sensor_container_kernel_unsupported`. If your automation matches `sensor_too_old`, handle the new code separately. Affected hosts keep their previous code until the next visit. Upgrade the host kernel or install the sensor directly on the host.
+
+See [Decoys](../5-integrations/extensions/limacharlie/deception/decoys.md) for every reason a host can report.
+
+### Extensions: Network Control is generally available
+
+[Network Control](../5-integrations/extensions/limacharlie/network-control.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
+
+### Extensions: Mitigations 1.35.0 works without Vulnerability Reporting
+
+Release 1.35.0 of the Mitigations extension (`ext-mitigation`) makes the Vulnerability Reporting extension optional, and pauses web rules that check the query string.
+
+#### Improvements
+
+- An organization that is not subscribed to Vulnerability Reporting can now propose mitigations for hosts it names, or for every host in scope with the new `in_scope` field of `propose`. Exposure data, automatic proposals, AI drafting and removal once a host is patched still need Vulnerability Reporting. Nothing changes for organizations that have it.
+- New stable values: the code `vuln_not_subscribed`, the proposal `trigger` value `request_noscan`, and the patch wait `not_seen_exposed`.
+- `web_path_deny` records with a `query` condition are paused. `propose`, `approve` and `promote` refuse them with `query_condition_paused`, and the four catalog records that used one are withdrawn. Hosts that already have such a mitigation keep it until it expires or is removed.
+
+See [Without Vulnerability Reporting](../5-integrations/extensions/limacharlie/mitigations.md#without-vulnerability-reporting) and [Query conditions are paused](../5-integrations/extensions/limacharlie/mitigations/web-path.md#query-conditions-are-paused).
+
+---
+
+## 2026-12-12
+
+### Extensions: Cloudflare extension 1.0.16 creates a zone's first WAF custom ruleset and waits for new Logpush adapters
+
+Release 1.0.16 of the Cloudflare extension (`ext-cloudflare`) fixes three behaviours found while exercising 1.0.15 against a live account.
+
+#### Improvements
+
+- `add_waf_custom_rule` now creates the zone's `http_request_firewall_custom` entrypoint ruleset when the zone has none, so the first custom rule on a zone no longer fails; `dry_run` still saves nothing. At account scope the action points to the custom ruleset's `ruleset_id` instead of failing.
+- `create_logpush_job` first replays Cloudflare's destination validation against a LimaCharlie webhook adapter destination for up to 15 seconds, since a newly created adapter takes a few seconds to become reachable while Cloudflare validates synchronously. A create Cloudflare still rejects with `1002 error validating destination` is now retried instead of reported once.
+- A Cloudflare `403` authentication error for a zone or account the credential cannot see is verified against the credential itself; when the credential works, the error is reported once as a non-retriable error naming the real cause (a wrong id, or a token not scoped to that resource) instead of being retried as a credential failure. Cloudflare error code `9106` is now treated as a credential error, so a rotated secret is re-read.
+- Action parameters, responses and the action list (124 actions) are unchanged.
+
+See [Cloudflare](../5-integrations/extensions/third-party/cloudflare.md).
+
+---
+
+## 2026-12-11
+
+### Extensions: Cloudflare extension 1.0.15 reports deterministic Cloudflare errors once
+
+Release 1.0.15 of the Cloudflare extension (`ext-cloudflare`) changes how failed actions are retried.
+
+#### Improvements
+
+- When Cloudflare rejects an action with a deterministic client error (a `4xx` other than `408` and `429`, such as a zone that does not exist, a product that is not enabled on the account or a ruleset that has not been created), the extension now marks the failure as non-retriable. The error is reported once instead of being retried three times.
+- Authentication errors, rate limits, timeouts, Cloudflare server errors and transport failures are still retried, so a request made right after a secret rotation keeps succeeding on its retry.
+- Action parameters, responses and the action list (124 actions) are unchanged.
+
+See [Cloudflare](../5-integrations/extensions/third-party/cloudflare.md).
+
+---
+
 ## 2026-12-10
 
 ### Extensions: Cloudflare extension 1.0.14 adds Access policy, Gateway, rate limiting, threat intelligence, Email Security and posture actions

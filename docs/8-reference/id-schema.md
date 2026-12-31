@@ -105,6 +105,8 @@ The platform is a 32-bit integer (in its hex format) which identifies the exact 
 | 0x31000000 | 822083584  | harmony                      | Check Point Harmony          |
 | 0x32000000 | 838860800  | threatlocker                 | ThreatLocker                 |
 | 0x33000000 | 855638016  | halopsa                      | HaloPSA                      |
+| 0x34000000 | 872415232  | cato                         | Cato                         |
+| 0x35000000 | 889192448  | gmail                        | Gmail                        |
 | 0x38000000 | 939524096  | prisma_saas                  | Palo Alto SaaS Security (Prisma SaaS) |
 | 0x10000000 | 268435456  | windows                      | Windows                      |
 | 0x20000000 | 536870912  | linux                        | Linux                        |
@@ -127,8 +129,6 @@ Tip: If you're writing a  rule to target a specific platform, consider using the
 ## Sensor ID
 
 The Sensor ID (SID) is a UUID that identifies a unique sensor.
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 In LimaCharlie, a Sensor ID is a unique identifier assigned to each deployed endpoint agent (sensor). It distinguishes individual sensors across an organization's infrastructure, allowing LimaCharlie to track, manage, and communicate with each endpoint. The Sensor ID is critical for operations such as sending commands, collecting telemetry, and monitoring activity, ensuring that actions and data are accurately linked to specific devices or endpoints.
 

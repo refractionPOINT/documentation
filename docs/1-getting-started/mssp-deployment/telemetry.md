@@ -118,7 +118,7 @@ Connect these first after endpoints. They need nothing at the customer and are h
 - [Okta](../../2-sensors-deployment/adapters/types/okta.md), Duo, 1Password, Bitwarden.
 - Google Workspace and Gmail.
 - AWS CloudTrail and GuardDuty, Azure Event Hub and Monitor, GCP Pub/Sub.
-- Third-party EDR and EPP consoles (CrowdStrike, Defender, SentinelOne and others), when the customer keeps one.
+- Third-party EDR and EPP consoles (CrowdStrike, Defender, SentinelOne and others), when the customer keeps one. See [Use LimaCharlie With an Existing EDR](../../2-sensors-deployment/adapters/bring-your-own-edr.md).
 
 The full list is in [Adapters](../../2-sensors-deployment/adapters/index.md). For Globex, Northwind connects Okta and CloudTrail among the first sources. For Initech, Google Workspace.
 

@@ -68,8 +68,10 @@ flowchart LR
 
 ## Data Protection
 
-- **Bring Your Own Key** — you supply your own Anthropic credentials; LimaCharlie
-  never has access to your Claude conversations.
+- **Bring Your Own Key** — you supply your own AI provider credentials, and the
+  provider bills you directly. LimaCharlie stores each session's transcript for 90
+  days after it ends so you can read it. See
+  [Session History and Retention](session-history.md).
 - **Encrypted at rest** — credentials, MCP configurations, environment variables,
   and profile memory are encrypted, and isolated per user.
 - **Encrypted in transit** — all traffic to and from the platform is encrypted.
@@ -77,7 +79,7 @@ flowchart LR
   provide must carry the `ai_agent.operate` permission on that org. The agent only
   ever has the access those credentials grant.
 
-Launching a configured agent through a UI action uses the caller's
+Launching a configured agent through a [UI action](ui-actions.md) uses the caller's
 `ai_agent.exec` permission. The credentials used inside that session need
 `ai_agent.operate` and the ordinary permissions for the agent's work. See
 [AI agent permissions](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
