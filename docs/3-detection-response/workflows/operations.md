@@ -53,7 +53,10 @@ the approval showed it (`target_label`, `target_sensor`).
 
 Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
-`not_before_ms`, the time a delayed run becomes due.
+`not_before_ms`, the time a delayed run becomes due. Until the run begins,
+its `reason` says why it waits: `delayed` for the delay that its author set,
+`start_pace` when the region
+[holds the organization back](triggers.md#when-an-organization-starts-very-many-runs).
 
 `run get` and `run list` also show `started_ms` (when the run began, after any
 delay), `ended_ms`, and for a run that did not succeed its `failed_at` and the
@@ -704,7 +707,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
+| `send_window_passed` | The platform couldn't hand the request over within 10 minutes, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
@@ -728,7 +731,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `denied` | A person denied the approval. This is [no failure](#a-run-that-a-person-denied). A denial in an item of a map, a joined line or a child run ends the step above it, and its run, with `denied` too, unless another item ended without success for another reason (`child_outcome`). | Read the approval job |
+| `denied` | A person denied the approval. This is [no failure](#a-run-that-a-person-denied). A denial in an item of a map, a joined line or a child run ends the step above it, and its run, with `denied` too, unless another item ended without success for another reason (`child_outcome`). The `failure` of the step above then names the step that was denied, and the child workflow it is in. | Read the approval job |
 | `authorization_revoked` | The policy does not allow what the step asked for, the release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, the [child workflow](language.md#subflow) that the step starts is paused, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: restore or enable the record if it was deleted or disabled. A changed connection, Secret or AI agent needs no write: the new run gets a new release; with `require_review`, approve it first. For a change that [still needs a save](releases.md#when-to-write-the-policy-again), such as a recreated table, write the policy again. Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. `POLICY_PAUSED` with a `blocking_child`: end the pause of that child. Then start a new run. |
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
@@ -855,8 +858,11 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `starts_waiting_for_limit`, `rule_faults` (rule starts that
 [began no run](triggers.md#fields-that-can-be-missing)), the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
-code is running now counts in `active`. `health list` pages every workflow of
-the organization.
+code is running now counts in `active`. `needs_resolution` counts the runs
+with an outcome that somebody has to [settle](#reconcile-an-unknown-write),
+also runs that ended. They are in neither `active` nor `waiting`, and the
+count stops at 1,000. `health list` pages every workflow of the
+organization.
 
 `sandbox_waits` is about the runs with a step that has
 [waited for a sandbox](#steps-that-wait-for-a-sandbox) for more than 5
@@ -883,17 +889,24 @@ can miss some. It also counts the alerts that wait above an
 They are never in `refusals_last_hour`.
 
 Four numbers are about starts by D&R rules that
-[could not begin at once](triggers.md#when-a-start-cant-begin-at-once) and
-went through the queue for late starts. Each is missing when there is none.
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once).
+Each is missing when there is none.
 
 - `late_starts_last_hour`: the starts that ran after they came through the
-  queue, however short the wait.
+  queue for late starts, however short the wait.
 - `last_late_start_ms`: when the last of them was taken.
-- `lost_starts_last_hour`: the starts that never ran, because they waited
-  longer than `max_start_delay_seconds` allows, came to their last try, or
-  could not be queued. With one, `state` is `alerting`, also when `alerts`
-  is empty. A start that the policy refuses is not in it. Every start in
-  `starts_dropped_last_hour` is in it too, but not the other way round.
+- `lost_starts_last_hour`: every alert of a D&R rule that never ran. It
+  waited longer than `max_start_delay_seconds` allows, came to its last try
+  or could not be queued, or a limit refused it at once. Each counts once,
+  and `starts_waiting_for_limit` below splits the number by cause. With one,
+  `state` is `alerting`, also when `alerts` is empty. An alert that a limit
+  refused at once is in `refusals_last_hour` too. A start by a webhook, a
+  person or an API key that is refused is not in it: it is only in
+  `refusals_last_hour`, because its caller has the answer. Also not in it: a
+  late start that the policy refuses when it arrives (a paused or inactive
+  workflow, a rule that is no longer allowed), and a rule fault in
+  `rule_faults` below. Every start in `starts_dropped_last_hour` is in it
+  too, but not the other way round.
 - `last_lost_start_ms`: when the last one was lost.
 
 `rule_faults` counts the starts of D&R rules that began no run because they
@@ -911,29 +924,35 @@ a webhook don't count: their caller gets the refusal. A number can be up to a
 minute behind. It says how often this happens, not exactly how many events
 there were: see [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
-`starts_waiting_for_limit` has one entry for each hourly limit that holds
-alerts now or let some expire in this clock hour or the one before:
+`starts_waiting_for_limit` has one entry for each cause that holds alerts
+now, or held alerts that were lost in this clock hour or the one before:
 
-- `limit`: `max_starts_per_hour`, `max_events_per_hour` or
-  `max_events_per_source_hour`.
+- `limit`: what held them, one of `max_starts_per_hour`,
+  `max_events_per_hour`, `max_events_per_source_hour`, `start_pace`,
+  `max_active`, `queue_full`, `run_budget` and `platform_delay`. The
+  [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to
+  do about each.
+- `scope`, for `max_starts_per_hour` and `run_budget`: `workflow` when the
+  limit is the workflow's own, `organization` when it is the organization's.
 - `waiting`: how many alerts wait now. It can be a little off for a few hours
-  after a restart in the region.
+  after a restart in the region. It is 0 for the causes that only lose
+  alerts.
 - `since_ms`: when the first of the waiting alerts matched.
-- `expired_last_hour`: how many waited longer than
-  `max_start_delay_seconds` allows and never ran, while an hourly limit held
-  alerts of the workflow in the 15 minutes before. An alert that expired for
-  another reason, such as an outage or `max_active`, is only in
-  `lost_starts_last_hour`.
+- `expired_last_hour`: how many were lost. Together, the entries split
+  `lost_starts_last_hour` by cause. An alert that was lost counts once, with
+  what held the workflow's alerts last. After a restart in the region, it can
+  miss the last few seconds of lost alerts from before the restart.
 - `sources`, for `max_events_per_source_hour` only: how many source
   organizations are over the limit now, 1,000 at most.
 
 An alert that finds several limits reached is in the entry of the one that
 held it first. An entry does not mean that the limit is reached. After an
 outage, old alerts can wait or expire because the room is kept for new ones.
-While the limit itself is reached, `state` is `alerting` from the first alert
-that has to wait, with the open alert of that limit, as for every other
-limit. When alerts wait although the limit is not reached, `state` stays
-`ok`, and becomes `alerting` once one of them expires. The field is missing
+While an hourly limit itself is reached, `state` is `alerting` from the
+first alert that has to wait, with the open alert of that limit, as for
+every other limit. When alerts wait although no hourly limit is reached,
+such as behind `start_pace` or after an outage, `state` stays `ok`, and
+becomes `alerting` once one of them is lost. The field is missing
 when no alert waits or expired.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
@@ -1562,6 +1581,19 @@ created it again, took the operation out of it, or lowered a limit. Then:
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
   `run decide` with `--run-id`, `--approval-id` and `--decision deny`, as
   above. Or cancel the run.
+
+#### When the connection changed while the run waited
+
+When the connection that the action uses, or its Secret, was changed,
+replaced, turned off or deleted after the run started, the action can't be
+sent any more, although the policy still names the connection. Approving it
+and reading it with `run approval` are refused with `CONNECTION_CHANGED`, and
+the console offers no decision. It can only be denied: use `run decide`
+with `--run-id`, `--approval-id` and `--decision deny`, as above, or cancel
+the run. A denial by somebody who may deny is accepted, and the run ends as
+`blocked` with the reason `denied`. Start the workflow again if the action is
+still needed. See
+[When to write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Send a signal
 
