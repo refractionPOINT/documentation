@@ -52,7 +52,7 @@ Rules named `pqc-` follow the order the [overview](../1-getting-started/post-qua
 
 The `short-curve` rules raise one finding per account, with the affected resources listed in it. A key or certificate is in one rule only: a P-256 KMS key is in `pqc-kms-short-curve-key` and not in `pqc-kms-classical-key-pq-available`.
 
-Both KMS rules skip AWS keys that are disabled or pending deletion. The state of a GCP key's versions is not read, so a GCP key is listed even when all its versions are disabled or destroyed.
+Both KMS rules skip keys that cannot be used: AWS keys that are disabled or pending deletion, and GCP keys with no enabled version. A GCP key is judged on its weakest enabled version, so after you move it to a new algorithm it stays listed until you disable the old versions. This needs a [permission](#permissions) that custom roles may lack. Without it, the key is judged on the algorithm set for its next version and stays listed even when all its versions are disabled.
 
 | Rule | Severity | Meaning |
 |---|---|---|
@@ -191,7 +191,7 @@ Findings that only inventory what exists, such as `mail-dkim-key-quantum-vulnera
 
 - **AWS**: the existing SecurityAudit-based role covers the inventory above: `ec2:DescribeKeyPairs`, `ec2:DescribeVpnConnections`, and for the IAM certificates `iam:GetServerCertificate`, `iam:ListSigningCertificates` and the credential report. **CloudHSM is the exception:** it needs `cloudhsm:DescribeClusters`, which is not in SecurityAudit (it is in ReadOnlyAccess). Without it, CloudHSM clusters are missing from the inventory, and the connection test and the Providers page name the permission.
 - **Azure**: Reader, including `Microsoft.KeyVault/vaults/keys/read`. Only key metadata is read, never key material. Key Vault certificate key types use the Key Vault Reader access already required for certificate checks.
-- **GCP**: `compute.vpnTunnels.list` for Cloud VPN tunnels, which Viewer, Compute Network Viewer and Security Reviewer include.
+- **GCP**: `compute.vpnTunnels.list` for Cloud VPN tunnels, which Viewer, Compute Network Viewer and Security Reviewer include. `cloudkms.cryptoKeyVersions.list` for the enabled versions of KMS keys, which Viewer and the required Security Reviewer role include. If a custom role lacks it, the connection test does not report it: add it to the role yourself.
 
 ## See also
 
