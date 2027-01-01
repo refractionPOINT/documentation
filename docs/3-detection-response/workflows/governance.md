@@ -207,7 +207,10 @@ every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
 shows it, with `extension` and `action` for an `extension.request@1`. The
 text lines and the CSV column `operation` show those as `ext-name/action`.
-`totals` and `orgs` count them. The list is one moment, that of its
+`totals` and `orgs` count them. The count of each organization also has
+`unclear`: how many of its changes are actions of which nobody knows whether
+they were done, which a person has to
+[settle](operations.md#reconcile-an-unknown-write). The list is one moment, that of its
 first page. A page can be short or empty and still go on: read until a page
 has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
 refused: start again without `--cursor`. Counts that stopped early have
@@ -322,7 +325,7 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 | Field | Meaning |
 | --- | --- |
 | `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` does not count runs in `needs_resolution`. |
-| `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
+| `items` | The releases covered, also ones that are no longer live, and also those of workflows whose policy an access tag hides from you: a revocation stops them too. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
 | `generation` | What the next `clear` of this scope needs. `0` if it was never revoked. |
@@ -363,26 +366,55 @@ new one affects, and asks for a reason before you confirm.
 
 No revocation names a connection. To stop everything that uses a shared
 connection, such as `okta`, disable its `workflow_connection` record. To see
-what that stops, preview it with the GUID of the record. You need
-`workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID,
-`workflow.revoke` for the preview, and `workflow_policy.set` or
-`workflow_policy.set.mtd` to disable the record:
+first which workflows use it, list the uses of the record by its GUID. You
+need `workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID and
+the uses, and `workflow_policy.set` or `workflow_policy.set.mtd` to disable
+the record:
 
 ```bash
 CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \
   api 'hive/workflow_connection/{oid}/okta/mtd' | jq -r .sys_mtd.guid)
-limacharlie --oid "$OID" workflow policy preview-revocation \
+limacharlie --oid "$OID" workflow records uses \
   --selector connection --value "$CONNECTION_GUID"
 limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 ```
 
-This preview has no `generation`. It does not list a release made before the
-connection's `host`, `kind`, `header` or `secret` last changed, because that
-release cannot use the connection any more.
+The list has every retained release that uses the record, directly or through
+a child it pins (`via_child`), with its `active_runs`, and totals for the
+whole record: `affected_workflows`, `affected_releases` and `active_runs`. A
+disabled or expired record still lists the releases bound to it, which says
+who used it, not that its calls work: they are refused while it is disabled
+or expired.
+A deleted record has no list, because its GUID leads to no record. A workflow whose policy an `acl:` tag hides
+from you counts in the totals and is not listed, and no `via_child` names it
+either. So a release that uses the record only through such a child is in
+the totals alone, and one that uses the record itself says nothing of such a
+child made from an earlier version. A page can be short, even empty, and
+still have a `cursor`. `incomplete: true` says that the organization has more
+than one list reads, so the totals are lower bounds.
 
-A table works the same way. Preview it with `--selector table` and the GUID of
-its `workflow_table` record to see the retained releases bound to it,
-directly or through a child they pin. No revocation names a table either.
+For a connection, `last_check` is what the last
+[check of the connection](actions.md#check-a-connection) found, whoever asked
+and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
+check. With `checked: form_only`, nobody asked the service whether it takes
+the credential. `last_check` is absent when nobody checked the connection in
+the last 30 days or since its record changed, and when the Secret of that
+check is gone.
+
+A release with `earlier_version: true` was made before the connection's
+`host`, `kind`, `header` or `secret` last changed, or from a deleted record of
+the same name, or its Secret was deleted since, also when a new one of that
+name exists. A new value in the same Secret, or a disabled Secret, doesn't
+make another version. It cannot use the connection any more: each of its open runs
+ends `blocked` with `authorization_revoked` at its next call through it. A
+release that pins a child made from an earlier version is marked too, with
+the child in `via_child`. To let such a workflow use the connection again,
+save its policy again, which makes a new release. Before you change a
+connection's record, look at `active_runs`: those runs end there.
+
+A table works the same way: list the uses of its `workflow_table` record with
+`--selector table` and the GUID of the record. No revocation names a table
+either.
 
 Once the record is disabled, new runs of these workflows are refused with
 `STALE_REFERENCES`. Running runs and their child runs are refused when they next

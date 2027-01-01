@@ -302,7 +302,9 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
 - They warn with `field_not_live` when `inputs`, `key`, `delay` or `flush`
   read a field at the top that a live alert or event doesn't have. `ts` is
   the usual one: storing adds it, so a rule that you try on stored alerts
-  passes and live starts nothing. Use `gen_time` or `routing/event_time`.
+  passes, and live it starts nothing, or for an input that the workflow does
+  not require, a run without that input. Use `gen_time` or
+  `routing/event_time`.
 - They warn with `rule_refused` when the service would refuse the rule on
   save because it doesn't name its events. A rule without a `target`, or with
   `target: edr`, needs `event` or `events` at the top of `detect`, such as
@@ -373,7 +375,7 @@ activated:
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
 | `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
-| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
+| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
@@ -389,10 +391,24 @@ and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/i
 report each refused record with its reason, field and message. In your own
 client, see [Errors](api.md#errors).
 
+A refusal with `GRANT_EXCEEDED` on `shared_connections.<alias>` also has a
+`detail_code`, which says which of four causes it is:
+
+| `detail_code` | Cause |
+| --- | --- |
+| `profile_names_no_record` | The profile names no `workflow_connection` record for the connection |
+| `connection_not_granted` | The profile names one, and the policy grants none under that name |
+| `other_connection_granted` | The policy grants another record than the profile names |
+| `connection_inline` | The policy describes the connection itself, under `connections`, and the package takes only a record |
+
+At a terminal the CLI shows it in the line `Code:`, and the SDK in
+`WorkflowsError.detail_code`.
+
 ### Warnings on a policy that is taken
 
 A policy write can be taken and still come with `warnings`. Each has a
-`code`, a `field` and a `message`, a sentence that starts with the field. A
+`code`, a `field` and a `message`, a sentence that starts with the field.
+A
 paused policy gets only the warnings about its `monitor` messages, which the
 runs under way still send. A policy with `inspect_seconds: 0` gets no
 `inspect_fields` warnings.
@@ -403,7 +419,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
-| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes, and `secrets` names the Secrets. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name is a [credential's](http.md#fields-that-hold-credentials), such as `token` or `client_secret`, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. Return the value under another name if it isn't a credential, or remove the field. |
@@ -411,6 +427,19 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
 | `wait_outlives_run` | `limits.run_seconds` | An approval, a signal, a sleep, a `collect`, a child or a poll may wait as long as a run may take, or longer: `run_seconds`, or 24 hours when it is not set. The run then ends first, without the steps that follow, and an `except NoAnswer` does not run. The message names the longest waits first. The time of `w.sleep` is checked when it is fixed in the code or comes from the profile's `config`. Give the wait a shorter timeout, or [raise `run_seconds`](requests.md). |
+
+`workflow status get` has the same warnings about the saved policy as they
+are now, since a Secret can expire, or a channel go, long after the save. The
+CLI prints each one on stderr. It doesn't have those about what a save
+changes (`update_waits`, `running_version_loses`), and `status list` doesn't
+have any. They are absent for a policy that is turned off or has expired, and
+when they could not be read in time, so their absence proves nothing.
+
+So whoever holds `workflow_policy.get` learns through these warnings whether
+Feedback has a channel of a name in the policy, whether a Lookup of a name in
+the package exists, and which Secrets of the workflow can't be read, by name,
+also without a permission for extensions, Lookups or Secrets. The same is
+true for whoever writes a policy. No warning holds the value of a Secret.
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -643,6 +672,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
+| `remove_access_tag` | The workflow's own record has an `acl:` or `segment:` tag, and Workflows uses no such record: remove the tag. The reason is `CANDIDATE_NOT_FOUND`. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`; for others the record reads as missing. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
@@ -782,8 +812,8 @@ release, so you can see whose work you approve:
   (`by`, `by_label`), when (`at_ms`) and the release it selected. `fields`
   names the policy fields that the save changed, never their values, and
   `added` and `removed` count grants as `grant_changes` does. `child` names
-  the child workflow when the save was to its policy, and `yours` marks your
-  own saves. It lists at most 32: `policy_saves_more` counts the saves left out,
+  the child workflow when the save was to its policy, `yours` marks your
+  own saves, and `first` the save that made the policy. It lists at most 32: `policy_saves_more` counts the saves left out,
   and saves that only changed a live control such as a pause are left out
   first.
 - `approval_taken_back`: the last approval that somebody took back since

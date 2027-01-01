@@ -342,8 +342,16 @@ Fleet status lists, for each organization you can read with
 `workflow_policy.get`, the workflow's state, release, package, author and
 when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
 or up to 10,000 explicit `--oid` values. You can combine a group and explicit
-IDs, and without either you get every organization you can read. Filtering
-happens on the server, and a policy write shows up on the next call. Look for `blocked`,
+IDs, and without either you get every organization you can read. `--tag`
+keeps the workflows whose record has that one tag, in upper or lower case,
+and doesn't go with `--expect`. It needs `workflow.get` too, and leaves out
+the organizations where you lack it. Filtering
+happens on the server, and a policy write shows up on the next call. In the
+JSON and YAML output, a row of an organization where you hold `workflow.get`
+also has the `description` and `tags` of the workflow record: up to 16 tags,
+and `tags_more: true` when the record has more. `--tag` looks at all of them.
+They are absent for a record that an access tag hides.
+Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 A release that waits for its review because a connection, Secret or AI agent
 changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names
@@ -695,6 +703,7 @@ limacharlie workflow fleet attention --kind waiting --workflow contain-host --gr
 limacharlie workflow fleet attention --since 7d --all --output json
 limacharlie workflow fleet attention --kind waiting_for_sandbox --all
 limacharlie workflow fleet attention --kind start_limit --all
+limacharlie workflow fleet attention --kind rule_fault --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
@@ -718,7 +727,8 @@ limacharlie workflow fleet attention --kind start_limit --all
   also be `waiting` or `unclear`, and then has a row in both, so don't add up
   the kinds to a number of runs. The row is the top-level run, also when the
   step is in a child run. Its `waiting_since_ms` is since when its step that
-  has waited longest waits. An organization with more waiting steps than one
+  has waited longest waits. `--longest-wait` lists the run that has waited
+  longest first. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
 - `start_limit` lists workflows, not runs: their alerts wait for room in an
   [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
@@ -727,11 +737,20 @@ limacharlie workflow fleet attention --kind start_limit --all
   [health](operations.md#numbers), and no `run_id`, `release_sha256` or
   `state`. The limit itself need not be reached. These rows too are listed
   and counted only when you ask for them with `--kind start_limit`.
+- `rule_fault` lists workflows too: starts of D&R rules that
+  [didn't fit them](triggers.md#fields-that-can-be-missing) began no run, in
+  this clock hour or the one before. Such a row has `rule_faults`, as in
+  [health](operations.md#numbers), and otherwise the fields of a
+  `start_limit` row. `at_ms` is when the first of these starts came, so the
+  row keeps its place while the rule goes on failing. It goes by itself one
+  to two hours after the last such start. These rows too are listed and
+  counted only when you ask for them with `--kind rule_fault`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. A `failed` row has `reason`, the code of why the run ended. For a
+  too. A `failed` row has `reason`, the code of why the run ended, and its
+  `detail_code` when there is one. For a
   `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
@@ -741,7 +760,11 @@ limacharlie workflow fleet attention --kind start_limit --all
   there are any, `unknown`. Each stops at 100. A run with two kinds of wait
   counts in both, so they can add up to more than `waiting`. Nobody can tell
   what an `unknown` wait is for, so it may need a person: count it when you
-  show how many runs need one.
+  show how many runs need one. `approval_on_caller` and `approval_on_others`
+  split `approval` as
+  [`--waits-on`](operations.md#runs-that-failed-or-wait-for-a-person) does: an
+  approval of which nobody can tell whether it is yours counts as yours.
+  Together they are `approval`, except where a count stopped at 100.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
   with status 3, because its rows are missing. For the other reasons, see
@@ -869,7 +892,9 @@ the tenant organization receives a `workflow_trigger_refused` event in its
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
 rule, its organization or the queue, and `START_TOO_OLD` for an alert that
-expired while it waited. Expired alerts come in one event per workflow, rule
+expired while it waited. A start that lacks an input the workflow requires,
+or its `key`, gets `INPUT_INVALID` with `inputs_missing` or `key_missing`, as
+in [Fields that can be missing](triggers.md#fields-that-can-be-missing). Expired alerts come in one event per workflow, rule
 and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
