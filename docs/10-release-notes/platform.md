@@ -5,7 +5,7 @@ Release notes for platform announcements, the command line interface and the SDK
 !!! tip "Subscribe"
     Get each release as it ships with the [Platform announcements RSS feed](https://docs.limacharlie.io/10-release-notes/platform.xml) or [CLI RSS feed](https://docs.limacharlie.io/10-release-notes/cli.xml).
 
-## 2027-01-05
+## 2026-12-31
 
 ### Platform: Output settings that now take effect, and more from quiet sensors
 
