@@ -374,7 +374,7 @@ activated:
 | `PACKAGE_PENDING` | 409 | The region is still building or testing the package. Retry after `publish` reports it ready. |
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
-| `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
+| `PROFILE_MISMATCH` | 422 | The workflow record of this name has no such profile, or changed it since the policy was written. Write the policy again from the current workflow record: render the records again. A status blocked for this reason has `remedy` `save_policy`. |
 | `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
@@ -672,7 +672,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
-| `remove_access_tag` | The workflow's own record has an `acl:` or `segment:` tag, and Workflows uses no such record: remove the tag. The reason is `CANDIDATE_NOT_FOUND`. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`; for others the record reads as missing. |
+| `remove_access_tag` | The workflow's own record or its policy has an `acl:` or `segment:` tag, and Workflows uses no such record: remove the tag. The reason says which: `CANDIDATE_NOT_FOUND` for the workflow record, `NOT_ALLOWED` for the policy. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`. For others a tagged workflow record reads as missing, and a tagged policy is refused without a cause and is not in the lists. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
@@ -692,6 +692,11 @@ a person has to do when that is not a review:
   `stale_reference`.
 - `status get`, `status list`, `release get` and `fleet status` have it, and
   say it on stderr in words.
+- With an access tag on the policy, the state is `blocked` with the reason
+  `NOT_ALLOWED`, and the other fields of the policy are absent, in
+  `status get` and in the lists. `health get` answers as for any blocked
+  workflow. `release current` and `workflow history` are refused with the
+  reason, the message and the `remedy`.
 
 With the reason `POLICY_PAUSED`, somebody paused the child workflow in
 `blocking_child`, or a child of it. There is no `lift`: the workflow is ready
