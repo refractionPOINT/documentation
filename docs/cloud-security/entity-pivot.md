@@ -171,7 +171,9 @@ permissions in the [table below](#permissions).
 | `possible` | A weak or derived association. Unconfirmed; never merges entities or selects a candidate automatically. |
 
 **Ownership** comes from a device source naming an owner, such as Intune's user
-principal name. **Active on** means a process-owner account was observed on a
+principal name. Google lists the accounts registered on a computer instead: a single
+account is the owner, and with several no owner is chosen and the Host lists them in
+[`attrs.device_users`](entities-api.md#cards). **Active on** means a process-owner account was observed on a
 host. **Logged on** means a successful login was observed. Process-owner evidence
 is not proof that someone logged in, and ownership is not proof of current use.
 Built-in system and machine accounts, such as `SYSTEM`, `NT AUTHORITY\...`,
@@ -306,8 +308,10 @@ installation token (`alice@example.com@<32 hex characters>`).
   matching directory identity. No machine identifier (hardware address, device ID, IP
   address) is asserted on that User, and the sensor does not create or join a Host.
 - **Unsigned or invalid profile.** A profile with no account, or a hostname that is not
-  recognized as an account plus token, stays a **Host**. The original label is
-  still displayed.
+  recognized as an account plus token, is not tied to a person. It joins the **Host** of
+  the computer it runs on when that computer also has an endpoint sensor, without
+  changing the Host's name or platform. Otherwise it is a Host of its own, shown with
+  its original label.
 - **Unmatched browser Users** are [external actors](#adapter-identities-and-external-actors)
   (`attrs.external: true`): no directory record matched. This is neither a
   maliciousness verdict nor a statement about whether the account belongs to a
