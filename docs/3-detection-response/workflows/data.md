@@ -33,7 +33,8 @@ credentials in the fields show as `[redacted]`.
 
 | Reason | Meaning |
 | --- | --- |
-| `inspection_disabled` | The run did not enable inspection |
+| `inspection_disabled` | The policy that the run began with grants no inspection: it has no `inspect_fields` for these fields, or no `inspect_step_values` for [step values](#step-values) |
+| `inspection_no_time` | That policy grants it, but keeps no values: its `inspect_seconds` is 0. A policy with a longer time counts for runs that begin after it |
 | `inspection_expired` | Its inspection window ended |
 | `authorization_revoked` | Current authority no longer permits the inspection |
 | Missing or unknown reason | The service did not provide a recognized cause |
@@ -180,7 +181,9 @@ It does not need `inspect_fields`, which only selects the fields that
 `run inspect` returns.
 
 Otherwise the response has `available: false` and a `reason`:
-`inspection_disabled`, `inspection_expired` or `authorization_revoked`, or
+`inspection_disabled`, `inspection_no_time`, `inspection_expired` or
+`authorization_revoked` (see
+[When run fields are unavailable](#when-run-fields-are-unavailable)), or
 `not_evaluated` when the step did not run or did not end with a value there. Each
 value is up to 64 KiB. A longer one is cut, and `input_truncated` or
 `output_truncated` is `true`.

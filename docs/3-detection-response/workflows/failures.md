@@ -232,9 +232,9 @@ async def main(w, event):
     return {"result": "isolated"}
 ```
 
-The run ends `failed`. Its `failed_step` and reason are those of `isolate`,
+The run ends `failed`. Its `failed_at` and reason are those of `isolate`,
 so the [policy alert](#when-nobody-wrote-a-handler) and every rule on
-`workflow_run_failed` see it. A run that ended by `raise` cannot be
+`workflow_run_failed` see that reason. A run that ended by `raise` cannot be
 [recovered](operations.md#recover-a-failed-run) from its failed step,
 because the handler already acted. Start a new run.
 
@@ -259,7 +259,7 @@ A run that handled a failure ends `completed`, not plain green:
 
 - The run list says "completed, 1 failure handled", and can list only those
   runs (`run list --handled-failures`). The run has `handled_failures`: the
-  `count`, and the `step_id` and
+  `count`, and the `step_id`, `use` and
   `reason` of the first, with the `status` when an outside service's answer
   ended that step. A handler that ends in `raise` did not handle its
   failure, and is not counted. A child run counts its own.
@@ -282,7 +282,8 @@ A run that handled a failure ends `completed`, not plain green:
   `failures_last_hour` and `failures_last_day`.
 - The [health event](operations.md#health-events) `workflow_failure_handled`
   goes once per run when it ends, with `state`, `failed_step`, `reason` and
-  `count`. One D&R rule on it covers every tenant.
+  `count`. An event has no `use`, so `failed_step` is only the `step_id` of
+  the run's `handled_failures`. One D&R rule on it covers every tenant.
 - No policy alert is sent for a handled failure. The author decided what to
   do.
 - A [capture](data.md#capture-evidence-deliberately) keeps the reason of the

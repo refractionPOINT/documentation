@@ -131,7 +131,7 @@ named people:
   with `too_few_approvers`, and nobody is asked.
 - Somebody not on the list is refused with `DECIDER_NOT_ALLOWED` and the
   `cannot_decide` reason `not_listed`. The approval's `deciders` lists who may
-  decide, and says
+  decide, and the approval says
   [whether you may now, and if not, why](operations.md#whether-you-may-decide).
   `run list --waits-on caller` leaves out the approvals that are not yours.
 - For a [restricted run](operations.md#restricted-runs), an approver also has

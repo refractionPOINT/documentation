@@ -47,18 +47,24 @@ stop, a revocation or a deadline takes nothing back. Before you close an
 incident, see [what the run changed](#see-what-a-run-changed).
 `run obligations` lists the undo steps that runs still owe, each with the
 `workflow` of its run.
-For someone who may decide approvals, it also has the `operation` it undoes
-and its target as the approval showed it (`target_label`, `target_sensor`).
+For someone who may decide approvals, it also has the `operation` it undoes,
+the `extension` and `action` of an `extension.request@1`, and its target as
+the approval showed it (`target_label`, `target_sensor`).
 
 Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
 `not_before_ms`, the time a delayed run becomes due.
 
 `run get` and `run list` also show `started_ms` (when the run began, after any
-delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
-`attempts` of that step. For a step in a `map`, `failed_step` is the map.
+delay), `ended_ms`, and for a run that did not succeed its `failed_at` and the
+`attempts` of that step, and the `detail_code` of the job that ended the run.
+`failed_at` has the step's `step_id` and its `use`, what the step does, as in
+the plan. For a step that you did not name, the compiler made the ID, so show
+`use` instead. For a step in a `map`, `failed_at` is the map: `run jobs` with
+`--state` finds the item. Somebody who may not see the content of the run
+still gets `failed_at`.
 A run that handled a failure has `handled_failures`: the `count`, and the
-`step_id` and `reason` of the first. When an outside service's answer ended
+`step_id`, `use` and `reason` of the first. When an outside service's answer ended
 that step, it also has the `status`, and the `detail_code` `service_error`
 when that answer was an error. List only those runs with
 `run list --handled-failures`, or `handled_failures: true` in the API
@@ -70,8 +76,32 @@ depth. An approval of a child run has `run_id`: read and decide it with that
 ID. An approval of an `extension.request@1` has `extension` and `action`, what
 it would call, and the CLI prints it as `ext-name/action`, also in `run get`
 and `run approval`. `more_approvals: true` says that the run waits for more than the list
-holds. These fields are absent when they are not known. Absent never means
+holds. When the live policy names who may decide an approval, `deciders`
+lists the first 5 of them and `deciders_more` how many more there are. For
+someone who may [settle unknown outcomes](#reconcile-an-unknown-write),
+`run list` also has `pending_outcomes`: up to 5 actions of the run or its
+child runs of which nobody knows whether they were done, each with its
+`job_id`, `effect_id`, `operation` and target. One of an
+`extension.request@1` also has `extension` and `action`, and one of a child
+run its `run_id`. `more_outcomes: true` says that there may be
+more; `run jobs` lists them all. These fields are absent when they are not
+known. Absent never means
 zero or no.
+
+A run with a step that waits to be tried again, after a failure or a busy
+service, has `next_try_ms`: when the first of those steps is tried. A
+`w.poll` that looks again later doesn't count. A run keeps track of 32 such
+steps, so while more wait at once, as in a large `map`, the field can be later
+than the first of them, or absent although some still wait. A child
+run whose parent waits for its end has `ends_with_parent: true`: it is
+cancelled when the parent run ends. `run get` also has `step_data`, which
+says whether the inputs and outputs of the steps are kept for
+[`run io`](#find-one-job), by the policy the run began with: `kept` is `all`
+when that policy grants [`inspect_step_values`](data.md#step-values), whether
+the run fails or not, and else `none`. `kept_until_ms` is the end of
+`inspect_seconds`, when all of them go together. `run get`
+says when a step will be tried again; the other fields are in the JSON
+output.
 
 ## Find and inspect runs
 
@@ -172,9 +202,8 @@ repeated. A run with two kinds of wait is in the list of each. `--wait-counts`
 adds `wait_counts`: how many runs wait for each kind, and for
 `approval_or_outcome`, where a run with both counts once. Both options set
 `--state needs_person` and `--top-level`. In the API, `waits_for` and
-`wait_counts` need `state: "needs_person"` and `top_level: true`. `run list`
-and `run get` show each run's kinds in
-`waits_for`. With these options a page can be short, or empty, and still have
+`wait_counts` need `state: "needs_person"` and `top_level: true`. With these
+options a page can be short, or empty, and still have
 a `cursor`: read on while there is one. The counts look at the newest 20,000
 waits. With more, they have `incomplete: true` and say "at least". They
 follow the other filters, but not `--waits-for` or `--waits-on`.
@@ -184,17 +213,21 @@ follow the other filters, but not `--waits-for` or `--waits-on`.
 - `--waits-on caller` leaves out the approvals that you may not decide now. An
   approval of which the platform cannot tell stays in.
 - `--waits-on others` lists the runs that wait for an approval, and for none
-  that you may decide. With a `--waits-for` that leaves out `approval` it is
-  refused.
+  that you may decide. With `--waits-for approval --waits-for outcome` it also
+  lists the runs with a write to settle, except those that also wait for an
+  approval that you may decide. With a `--waits-for` that leaves out
+  `approval`, or that has `signal`, it is refused with `invalid` on
+  `waits_on`.
 - It narrows the approvals alone: a signal or an outcome is listed as
   `--waits-for` says. So with `--waits-for approval` no run is in both lists.
   Without it, a run that waits for the approval of somebody else and also for
-  a signal or an outcome is in both.
+  a signal or an outcome is in both. So is a run with only a write to settle,
+  with `--waits-for approval --waits-for outcome`.
 
 `wait_counts` splits the approvals the same way: `on_caller` counts what
 `--waits-on caller` lists for approvals, `on_others` what `--waits-on others`
-lists, and `on_caller_or_outcome` what `--waits-on caller` lists for approvals
-and outcomes together. `on_caller` and `on_others` add up to `approval` when
+lists, and `on_caller_or_outcome` and `on_others_or_outcome` what each lists
+for approvals and outcomes together. `on_caller` and `on_others` add up to `approval` when
 the counts are not `incomplete`. A run moves from one to the other when an
 approval is [escalated](requests.md#remind-and-escalate) to you. Without
 `workflow.approve` all approvals are those of others. `--waits-on` sets
@@ -205,11 +238,30 @@ approval is [escalated](requests.md#remind-and-escalate) to you. Without
 limacharlie --oid "$OID" workflow run list --waits-for approval --waits-on caller --wait-counts
 ```
 
-A run that waits for a person has `waiting_since_ms` in `run get`, and in
-`run list` in its default order: when the oldest of its waits that still
-goes on began. It is absent when that cannot be told, for example when the
-waits could not be read in time. Then say that the run waits, not since
-when: `created_ms` and `started_ms` can be hours earlier.
+Every list of runs and `run get` say in `waits_for` what a run that has not
+ended waits for a person with, in itself or in a child run at any depth:
+`approval`, `signal` or `outcome` (a write to settle), each once. A question
+to a person from the policy's `monitor.questions` is a `signal` here; only
+[`fleet attention`](multi-org.md#a-view-over-all-organizations) tells it apart as `answer`.
+`unknown` is an approval or a signal whose kind was not written down.
+
+- An empty list means that the run waits for no person, but for a time, a
+  sandbox or a service.
+- An absent `waits_for` means that nobody can tell. Either the waits could
+  not be read in time, and then no run of the reply has it, or the run has
+  too many of them. A reply looks at 10,000 waits, shared equally among its
+  top-level runs, and once more at as many for the runs that have more than
+  their share. So `run get` says it of every run with up to 10,000 waits. A
+  run without it in the `needs_person` list still waits for a person.
+- A run that has ended has none, and neither has a run whose content you may
+  not see.
+
+Beside a `waits_for` that is not empty, `waiting_since_ms` says when the
+oldest of the run's waits that still goes on began. A list sorted with
+`--order` is the exception; see below. It is absent when that
+cannot be told, for example when the waits could not be read in time. Then say
+that the run waits, not since when: `created_ms` and `started_ms` can be hours
+earlier.
 
 ```bash
 limacharlie --oid "$OID" workflow run list --waits-for approval --wait-counts --top-level
@@ -302,15 +354,24 @@ missing, or say a later time.
 
 After more than 5 minutes a wait counts as long. `sandbox_waits` in the
 [health](#health) of the workflow then says how many of its runs wait that
-long and since when. `fleet attention --kind waiting_for_sandbox`
+long and since when. `sandbox_waiting_now` counts the same way from the first
+second of a wait. `fleet attention --kind waiting_for_sandbox`
 [lists these runs](multi-org.md#a-view-over-all-organizations) in all your
-organizations.
+organizations, with `--longest-wait` the one that has waited longest first.
+
+`run get` also has `sandbox_wait_ms`: how long, so far, at least one step of
+the run waited for a sandbox. Two steps that waited side by side count once,
+and the steps of its child runs don't count. It is absent when no step waited.
+It is read from the run's history, so a run with more than 5,000 events may
+show less.
 
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
 - Only the end of the run, or of the `map`, `group` or child workflow around
   the step, ends the wait. The job is then `timed_out` with the reason
-  `deadline`, or `cancelled`.
+  `deadline`, or `cancelled`. A job in a `map` or a `group` has `within`: the
+  `step_id` of the nearest one around it, and its `deadline_ms`. The step ends
+  then too, whatever time it has left itself.
 
 ### Job states
 
@@ -324,7 +385,10 @@ in one) mean that the step is in progress. `reason` gives the cause.
 
 A read or an action that waits because the platform was too slow to hand its
 request over is `ready` with the `detail_code` `handoff_slow`. It is tried
-again, and nothing was sent.
+again, and nothing was sent. A step of an HTTP operation whose service
+answered an earlier try keeps the reason and the `detail_code` of that try
+instead, such as `unknown` with `service_error`. So do a step whose write may
+have gone out before, a poll, and a step that a service asked to wait.
 
 A job that started a child workflow has the child's run ID in `child_run_id`,
 and the child's workflow in `child_workflow`. They stay there when the child
@@ -362,6 +426,30 @@ jq .at job.json > at.json
 
 `at` holds the step ID, the branch or item path and the attempt. Several jobs
 can have the same step ID, so compare the path too.
+
+The key of a map item is a value of the run, such as a host name, so the path
+shows it hashed, as in `each[3f2a]/close`. `run jobs --labels` adds the keys
+as they are to each job in a map, in `item_labels`: the `labels` described
+below. When the keys can't be read, the jobs are listed without them,
+stderr says why, and the exit status is 4. `run item-labels` returns only the keys, for up to 100 jobs
+of one run:
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --labels
+limacharlie --oid "$OID" workflow run item-labels --run-id "$RUN_ID" --job-id "$JOB_ID"
+```
+
+In the API this is `POST /runs/{run_id}/item-labels` with `job_ids`. The
+answer's `items` has one entry for each job, in the order of the request:
+its `job_id` and its `labels`, one for each element of its path, the
+outermost first. Match entries by `job_id`, not by position. A label is empty where the
+element has no key, and a credential in it is hidden. A job that is not one of
+the run is not in `items`, and a job in no map has an empty list. Both
+commands need `workflow.run.get` and `workflow.evidence.get`, and follow the
+rules of
+[step values](data.md#step-values): when the values may not be read, the
+answer has `available: false`, a `reason` and no items. Each call that shows
+some labels writes one audit entry.
 
 ## Restricted runs
 
@@ -431,9 +519,10 @@ When the caller's scopes cannot be read, these are refused with
 `unavailable` and `ENGINE_UNAVAILABLE` instead: try again.
 
 Health events and messages about approvals go to people whom Workflows does
-not know, so they say less for everybody. The events have no `key`, `subject`
-or failure `reason` of a restricted run, and no `effect_id` for a step in a
-`w.map`. The messages do not say which action waits. `fleet attention` and
+not know, so they say less for everybody. The events have no `key`, `subject`,
+failure `reason` or `detail_code` of a restricted run. For a step in a
+`w.map` they have no `effect_id` or `obligation_id`, and the path in `at` is
+empty. The messages do not say which action waits. `fleet attention` and
 `fleet stop-changes` do not say what a restricted run is about, also to a
 member of the scope. Open the run to see it.
 
@@ -469,8 +558,13 @@ oldest first. A write that went out again after a lost reply is still one item.
 | `already_done` | An earlier run made this change with the same key, and `made_by_run_id` names it |
 
 `target_label` is what the write acts on, as the approval showed it, and
-`target_sensor` the sensor. Without `workflow.approve`, a change has
-`targets_withheld: true` instead. A change of an `extension.request@1` has
+`target_sensor` the sensor. They need `workflow.approve` and a run whose
+content you may see. Without one of them a change has neither, and
+`targets_withheld` says why: `permission`, or `restricted_run` (see
+[Restricted runs](#restricted-runs)). When both hold it is `restricted_run`,
+because the permission alone would not help. In the lists over many
+organizations a restricted run has no target for anybody, also for those who
+hold its scopes. A change of an `extension.request@1` has
 `extension` and `action`, what it called. The author wrote both into the
 workflow, so they are no target and stay there with `targets_withheld`. The
 table output shows them as `ext-name/action` in the column `operation`; in
@@ -591,7 +685,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
-| `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
+| `invalid_input` | A value that a step uses is missing or has the wrong type. When a part of a value is missing, the `detail_code` is `value_missing`, and `missing_value` names the `pointer` of that part and the `step_id` whose value lacks it. Without `step_id` it is a part of the run's input. | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
 | `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@2` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
 | `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
@@ -755,10 +849,11 @@ limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
-`active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
+`active`, `waiting`, `sandbox_waits`, `sandbox_waiting_now`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
 `failures_last_hour`, `denied_last_hour`, `refusals_last_hour` per limit,
-`starts_waiting_for_limit`, the configured
+`starts_waiting_for_limit`, `rule_faults` (rule starts that
+[began no run](triggers.md#fields-that-can-be-missing)), the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
 the organization.
@@ -768,8 +863,9 @@ the organization.
 minutes. `runs` counts them, `since_ms` is since when the oldest of these
 waits goes on, and `at_least` says that the organization had more waiting
 steps than one read covers, so there may be more. The field is missing when
-no run waits that long. The numbers are cheap to poll every minute for
-dashboards.
+no run waits that long. `sandbox_waiting_now` has the same fields for the
+top-level runs with a step that waits for a sandbox now, however briefly. The
+numbers are cheap to poll every minute for dashboards.
 
 The `*_last_hour` numbers count the previous UTC clock hour and the
 current one so far, so they cover between one and two hours.
@@ -799,6 +895,21 @@ went through the queue for late starts. Each is missing when there is none.
   is empty. A start that the policy refuses is not in it. Every start in
   `starts_dropped_last_hour` is in it too, but not the other way round.
 - `last_lost_start_ms`: when the last one was lost.
+
+`rule_faults` counts the starts of D&R rules that began no run because they
+[didn't fit the workflow](triggers.md#fields-that-can-be-missing): one entry
+for each `reason` (`input_missing`, `input_invalid`, `key_missing`), with
+`last_hour`, `last_ms` (when the last one came), `rule` (the rule of that last
+one) and `inputs` (the inputs it was about, the first names up to 1 KiB
+together). `rule` has its hive in front:
+`general.failed-login` is the rule `failed-login` in `dr-general`, `managed.`
+stands for `dr-managed` and `service.` for `dr-service`. `rule` is absent for a
+rule of another organization, and `inputs` when the refusal may not show their
+names. With an entry, `state` is `alerting`. These starts are neither in
+`lost_starts_last_hour` nor in `refusals_last_hour`. Starts through the API or
+a webhook don't count: their caller gets the refusal. A number can be up to a
+minute behind. It says how often this happens, not exactly how many events
+there were: see [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
 `starts_waiting_for_limit` has one entry for each hourly limit that holds
 alerts now or let some expire in this clock hour or the one before:
@@ -890,7 +1001,8 @@ the shorter window it states.
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
 with `run_id`, `state` and `created_ms`. A run that ended without
 succeeding also has `reason`, the same code as the run's own
-[reason](#why-a-run-failed), never a sentence. A run whose content is under
+[reason](#why-a-run-failed), never a sentence. A run with a step that waits
+to be tried again has `next_try_ms`, as in `run get`. A run whose content is under
 an access scope you don't hold, from a
 [rule match on restricted content](triggers.md#from-a-dr-rule), has no
 `reason` here, nor in the fleet lists.
@@ -1025,7 +1137,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
-| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` (the `step_id` of `handled_failures`) and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
@@ -1037,7 +1149,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization, and `reason: start_limit` when alerts waited for an [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
-| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`. Each of our servers sends it at most once a minute for a rule and reason, so a large organization can get several a minute: add `suppression` to a rule that tells you, as in [refused starts](triggers.md#refused-starts). A start given up because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`, `REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for a rule and reason in the whole region. A start that waited too long ([`START_TOO_OLD`](triggers.md#when-a-start-cant-begin-at-once)) is reported with the others of its workflow, rule and reason in one event, with `count` and `window_s`, once no late start has arrived for 2 minutes, or after an hour. A start whose [rendered values can't be used](triggers.md#refused-starts) is reported too, with the rule engine's reason, such as `inputs_missing`. |
+| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`. Each of our servers sends it at most once a minute for a rule and reason, so a large organization can get several a minute: add `suppression` to a rule that tells you, as in [refused starts](triggers.md#refused-starts). A start given up because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`, `REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for a rule and reason in the whole region. A start that waited too long ([`START_TOO_OLD`](triggers.md#when-a-start-cant-begin-at-once)) is reported with the others of its workflow, rule and reason in one event, with `count` and `window_s`, once no late start has arrived for 2 minutes, or after an hour. A start whose [rendered values can't be used](triggers.md#refused-starts) is reported too, with the rule engine's reason, such as `field_missing`. A start that lacks an input that the workflow requires, or its `key`, comes with `INPUT_INVALID` and with `inputs_missing` (the inputs the event had no value for) or `key_missing: true`; see [Fields that can be missing](triggers.md#fields-that-can-be-missing). |
 
 Failure events cover runs you or a trigger started; a failed child shows in
 its parent. Failures and limit events need no configuration. Threshold
@@ -1118,7 +1230,7 @@ respond:
 | `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked`, and no person denied it | `workflow`, `run_id`, `state`, `reason`, `subject` |
 | `workflow_failures_suppressed` | More than 60 runs of the workflow failed in a minute: the others are only counted here | `workflow`, `count`, `window_s` |
 | `workflow_run_unclear` | A person has to settle an action | `workflow`, `run_id`, `at`, `effect_id`, `reason` |
-| `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |
+| `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason`, and with `INPUT_INVALID` also `inputs_missing` or `key_missing` |
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
 | `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
 | `workflow_limit_reached` | A limit refuses work, or makes alerts wait when it has `starts_wait: true` | `workflow`, `limit`, `value`, `threshold`, `starts_wait` |
@@ -1129,8 +1241,10 @@ respond:
 
 The fields are under `event/`, and `routing/event_type` names the event.
 For a [restricted run](#restricted-runs), `workflow_run_failed` has no
-`reason` or `subject`, and `workflow_run_unclear` has no `effect_id` for a
-step in a `w.map`. `workflow_trigger_refused` can come several times a minute for the same rule.
+`reason`, `detail_code` or `subject`, `workflow_failure_handled` has no
+`reason` or `detail_code`, and for a step in a `w.map`,
+`workflow_run_unclear` has no `effect_id` or `obligation_id`, and the path in
+`at` is empty. `workflow_trigger_refused` can come several times a minute for the same rule.
 To get fewer detections for it, take it out of this rule's `events` and use
 the rule with `suppression` in [refused starts](triggers.md#refused-starts).
 
@@ -1257,8 +1371,12 @@ one, and its text is `[redacted]`. Read `hidden`, not the text, to tell.
 Check `address` for what goes out. In `params` and `query` an invisible
 character shows escaped, so U+202E looks like a value that holds the six
 characters `\u202e`, while `address` has `%E2%80%AE` for the one and
-`%5Cu202e` for the other. Someone who may decide and gets no `address` reads
-a request that would be refused with `invalid_request`, and nothing is sent.
+`%5Cu202e` for the other. Someone who sees these fields and gets no `address`
+reads a request that would be refused with `invalid_request`, and nothing is
+sent. `cannot_send` then says why. Its `why` is about the value of `params`
+that `param` names: it is `empty`, it has a `slash` or a backslash, or its
+segment of the path would be `.` or `..` (`dots`). `other` is any other
+reason, and has no `param`.
 
 An approval of an action on a sensor (`sensor.isolate@1`, `sensor.rejoin@1`
 or `sensor.tag@1`) also has `target_sensor`: the `sid` that the approval
@@ -1381,8 +1499,9 @@ The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
 list is refused with `DECIDER_NOT_ALLOWED` and the field `approvers`. The
 approval's `deciders` shows who may decide, who is added at an escalation
-(`escalation_entries`, at `escalates_at_ms`), and
-[whether you may decide now](#whether-you-may-decide).
+(`escalation_entries`, at `escalates_at_ms`), and the approval says
+[whether you may decide now](#whether-you-may-decide). `run list` shows the
+first 5 who may decide each pending approval in its `deciders`.
 
 Each person votes once. If an approval needs several votes, each must come
 from a different person, and whoever started the run may be one of them. A
@@ -1402,15 +1521,16 @@ A release review and a run approval are separate decisions.
 
 #### Whether you may decide
 
-Each of a run's `pending_approvals` (`run list`, `run get`) and the
-`deciders` of `run approval` have `may_decide`. When it is `false`,
+Each of a run's `pending_approvals` (`run list`, `run get`) and the approval
+that `run approval` shows have `may_decide`, also when no policy names
+`approvers`: whoever voted already may not vote again. When it is `false`,
 `cannot_decide` says why. A decision that is refused with
 `DECIDER_NOT_ALLOWED` has the same word in `cannot_decide`:
 
 | `cannot_decide` | You |
 | --- | --- |
 | `not_listed` | are not one of the policy's `approvers`, and no escalation adds you |
-| `not_yet` | may decide once the approval is escalated to you: at `may_decide_from_ms` of the pending approval, or `escalates_at_ms` of `deciders` |
+| `not_yet` | may decide once the approval is escalated to you, at `may_decide_from_ms` |
 | `already_voted` | voted on this approval already, with any of your keys |
 | `unnamed` | are somebody of whom the platform cannot tell who they are |
 
@@ -1536,6 +1656,15 @@ run. When the outcome of several actions is unknown, add `--step` with the
 step ID, or `--job-id` for one item of a map. It prints the idempotency key
 it made on stderr: pass it with `--idempotency-key` to send the same request
 again.
+A job that can be looked up this way has `can_check_again: true`, also an
+action that is held after a restore. It is absent for an action that has no
+lookup, such as `http.send@1`, and when the package of the run is gone. When
+another run is sending the same action again at that moment, the lookup is
+still refused with `STATE_CHANGED`, and the message says what to wait for.
+`can_go_on: true` says that once somebody settles the action, the run goes on
+from this step, if its policy still allows it. Without it, the answer is only
+recorded: the run was stopped or cancelled, it has no time left, or the group
+or map around the step has ended.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
@@ -1625,6 +1754,11 @@ when the list is there without it. A place that the flow takes as a whole on
 some paths is named even when only part of it was entered, and the step that
 takes it then gets that part.
 
+A field can have `members`: the pointers below it that every later path
+reads without a default, whether or not its schema names them, such as
+`/json/id` below `json` of `http.send@1`. An answer that lacks one of them is
+refused, as for a `required` field.
+
 A flow that passes the whole answer on needs all of it, with the pointer `""`.
 So does one that reads more than 32 fields, or reads it in ways that can each
 pick another part (one value from more than 64 places of the answer, or more
@@ -1649,8 +1783,9 @@ refused with `REQUEST_INVALID` on `answer`, and the message names the
 fields. Nothing changes.
 
 The job and its event then have `finding`: `outcome`, `by`, `by_label`,
-`at_ms`, `evidence_ref`, `note`, and `fields`, the names of the fields you
-entered. The values are with the step's output, never in the history. The
+`at_ms`, `evidence_ref`, `note`, `fields`, the names of the fields you
+entered, and `answer_missing` as in the answer of `run reconcile`. The values
+are with the step's output, never in the history. The
 run has `findings`, with `count` and `contradicted`.
 
 - The permissions are those of `run reconcile`.

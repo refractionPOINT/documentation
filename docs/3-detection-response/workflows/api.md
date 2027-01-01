@@ -145,7 +145,7 @@ below).
 | `reason_code` | Meaning |
 | --- | --- |
 | `REQUEST_INVALID` | The request has a wrong or missing field |
-| `INPUT_INVALID` | The inputs do not match the package's input schema |
+| `INPUT_INVALID` | The inputs do not match the package's input schema, or a D&R rule's start lacks a value for its `key` (`field` is then `key`) |
 | `KEY_REUSED` | The idempotency key was used with a different request |
 | `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this. What only stops something never gets `REVISION_CHANGED`: a cancel, a denial, a revocation and the drop of a held action take effect whatever revision you name. An approval, a clear and a send need the current one. |
 | `NOT_FOUND` | No such object in this organization, or its retention ended. For the activation status of a workflow, `record` names the missing workflow or policy record, if you may read records of that kind. |
@@ -255,6 +255,8 @@ After a failed rollback, `err.release_sha256` is the release it had chosen.
 | `change_records(ops=[...], idempotency_key=...)` | Change [table records](data.md#change-records) |
 | `list_reviews()` | One page of releases that wait for a review |
 | `preview_revocation(selector=..., value=...)`, `list_revocations()` | [What a revocation would stop](governance.md#revocation), and one page of those in force |
+| `list_record_uses(selector=..., value=...)` | [Which releases use a connection or a table](governance.md#stop-a-connection) |
+| `get_item_labels(run_id=..., job_ids=[...])` | [The keys of map items](operations.md#find-one-job), for up to 100 jobs |
 | `list_replays()` | One page of the [replays you created](testing.md#replay-recorded-observations) |
 | `fleet_pages(workflow=..., package_sha256=...)` | [Fleet status](multi-org.md#check-the-fleet) |
 | `usage_by_source(period, workflow=None)` | A month's usage with every source organization |
