@@ -757,9 +757,10 @@ limacharlie workflow fleet attention --kind rule_fault --all
 - A `waiting` or `unclear` row has `waits_for`: everything that its run waits
   for a person with, each once. The words are `approval_on_caller` or
   `approval_on_others`, `answer`, `signal`, `outcome` and `unknown`, as in the
-  counts below. It is never empty, and that of an `unclear` row always has
-  `outcome`. An `unclear` row without it is one whose other waits could not
-  be read in time. The row's `state` names only one of the waits, and stays
+  counts below. A `waiting` row always has it. An `unclear` row can lack the
+  whole field, when its other waits could not be read in time. When there,
+  `waits_for` is never empty, and that of an `unclear` row always has
+  `outcome`. The row's `state` names only one of the waits, and stays
   `signal` for an answer.
 - Where you have `workflow.approve` and may see the content of the run, a
   `waiting` or `unclear` row also has `deciders` and `deciders_more`, as in

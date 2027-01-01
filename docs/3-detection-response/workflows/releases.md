@@ -375,7 +375,7 @@ activated:
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
 | `PROFILE_MISMATCH` | 422 | The workflow record of this name has no such profile, or changed it since the policy was written. Write the policy again from the current workflow record: render the records again. A status blocked for this reason has `remedy` `save_policy`. |
-| `CANDIDATE_NOT_FOUND` | 422 | The `workflow` record of this name can't be used. Write it first. When it is turned off or expired, `version_because` says so; see [Why a saved version can't be used](#why-a-saved-version-cant-be-used). When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
+| `CANDIDATE_NOT_FOUND` | 422 | The `workflow` record of this name can't be used. When it is missing, write it first. When it is turned off or expired, `version_because` says so; see [Why a saved version can't be used](#why-a-saved-version-cant-be-used). When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
@@ -786,9 +786,12 @@ the refusal of a save of the policy. `version_because` beside it says why:
 | `expired` | Its expiry passed, at `version_expired_at_ms`: write it again, with a later expiry or without one. |
 
 - It is absent when the record was never there or was deleted, and when an
-  access tag hides it. These give the same answer in every field, and the
-  message names all of them. A record that is turned off and has an `acl:`
-  tag shows `turned_off` only to those who hold the scopes of all its tags.
+  access tag hides it from you. To somebody who may not see the tag, these
+  give the same answer in every field, and the message names all of them.
+  Somebody who may see it gets the `remedy` `remove_access_tag`.
+- A `segment:` tag hides the record from nobody, so a turned-off record with
+  only `segment:` tags shows `turned_off` to everybody. One with an `acl:`
+  tag shows it only to those who hold the scopes of all its `acl:` tags.
 - An expired record reads as missing, so Workflows says `expired` from the
   expiry it saw at its last look at the workflow, at most about ten minutes
   ago. A record that was deleted or got an access tag after that look, and

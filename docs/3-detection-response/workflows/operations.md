@@ -240,8 +240,10 @@ limacharlie --oid "$OID" workflow run list --waits-for approval --waits-on calle
 
 Every list of runs and `run get` say in `waits_for` what a run that has not
 ended waits for a person with, in itself or in a child run at any depth:
-`approval`, `signal` or `outcome` (a write to settle), each once. `unknown` is
-an approval or a signal whose kind was not written down.
+`approval`, `signal` or `outcome` (a write to settle), each once. A question
+to a person from the policy's `monitor.questions` is a `signal` here; only
+[`fleet attention`](multi-org.md#a-view-over-all-organizations) tells it apart as `answer`.
+`unknown` is an approval or a signal whose kind was not written down.
 
 - An empty list means that the run waits for no person, but for a time, a
   sandbox or a service.
@@ -424,8 +426,10 @@ can have the same step ID, so compare the path too.
 
 The key of a map item is a value of the run, such as a host name, so the path
 shows it hashed, as in `each[3f2a]/close`. `run jobs --labels` adds the keys
-as they are, in `item_labels` of each job, the outermost map first.
-`run item-labels` returns only the keys, for up to 100 jobs of one run:
+as they are to each job in a map, in `item_labels`: the `labels` described
+below. When the keys may not be read, the jobs are listed without them, and
+stderr says why. `run item-labels` returns only the keys, for up to 100 jobs
+of one run:
 
 ```bash
 limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --labels
@@ -433,8 +437,9 @@ limacharlie --oid "$OID" workflow run item-labels --run-id "$RUN_ID" --job-id "$
 ```
 
 In the API this is `POST /runs/{run_id}/item-labels` with `job_ids`. The
-answer's `items` has, in the order of the request, the `labels` of each job:
-one for each element of its path, in that order. A label is empty where the
+answer's `items` has one entry for each job, in the order of the request:
+its `job_id` and its `labels`, one for each element of its path, the
+outermost first. Match entries by `job_id`, not by position. A label is empty where the
 element has no key, and a credential in it is hidden. A job that is not one of
 the run is not in `items`, and a job in no map has an empty list. Both
 commands need `workflow.run.get` and `workflow.evidence.get`, and follow the
@@ -1127,7 +1132,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
-| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` (the `step_id` of `handled_failures`) and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
