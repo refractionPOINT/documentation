@@ -748,8 +748,9 @@ A connection, Secret or AI agent that changed but is still there is not named:
 reading the status or the live release already makes the new release.
 
 A start of such a release is refused with `STALE_REFERENCES`, `field`
-`<kind>s.<name>`, such as `tables.notes`, the same `remedy`, and a message
-that says what helps, as in the table below. The exception is a start that
+`<kind>s.<name>` with the name that the package gives the record, such as
+`tables.notes`, or `secrets` alone when the name does not fit a field, the
+same `remedy`, and a message that says what helps, as in the table below. The exception is a start that
 uses the version before an update while the update waits for its first
 decision: it is refused with `REVIEW_REQUIRED`; see
 [While an update waits for its review](#while-an-update-waits-for-its-review).

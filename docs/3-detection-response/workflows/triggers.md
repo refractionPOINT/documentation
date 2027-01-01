@@ -553,11 +553,13 @@ What you see:
   have only lost alerts. The event of a lost alert is still stored with its
   sensor, and so is the detection when the rule reports one: its values are
   the inputs for a start by hand.
-- An alert that a limit refused at once counts as lost too: one above
-  `max_active`, a full queue or a used-up budget never waits, and with
+- An alert that a limit refused at once counts as lost too: one without a
+  key above `max_active`, a full queue or a used-up budget never waits, and with
   `max_start_delay_seconds: 0` none does. These are in `refusals_last_hour`
   as well. A start by a webhook, a person or an API key that is refused is
-  only in `refusals_last_hour`, because its caller has the answer.
+  only in `refusals_last_hour`, because its caller has the answer. An event
+  with a key at `max_active` is not lost: it waits as a pending key, see
+  [Keyed starts](#keyed-starts).
 
 - An entry can exist while the limit itself is not reached, for example
   after an outage, when old alerts wait because the room is kept for new

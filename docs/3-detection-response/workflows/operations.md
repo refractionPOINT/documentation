@@ -889,16 +889,20 @@ can miss some. It also counts the alerts that wait above an
 They are never in `refusals_last_hour`.
 
 Four numbers are about starts by D&R rules that
-[could not begin at once](triggers.md#when-a-start-cant-begin-at-once) and
-went through the queue for late starts. Each is missing when there is none.
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once).
+Each is missing when there is none.
 
 - `late_starts_last_hour`: the starts that ran after they came through the
-  queue, however short the wait.
+  queue for late starts, however short the wait.
 - `last_late_start_ms`: when the last of them was taken.
-- `lost_starts_last_hour`: the starts that never ran, because they waited
-  longer than `max_start_delay_seconds` allows, came to their last try, or
-  could not be queued. With one, `state` is `alerting`, also when `alerts`
-  is empty. A start that the policy refuses is not in it. Every start in
+- `lost_starts_last_hour`: every alert of a D&R rule that never ran. It
+  waited longer than `max_start_delay_seconds` allows, came to its last try
+  or could not be queued, or a limit refused it at once. Each counts once,
+  and `starts_waiting_for_limit` below splits the number by cause. With one,
+  `state` is `alerting`, also when `alerts` is empty. An alert that a limit
+  refused at once is in `refusals_last_hour` too. A start by a webhook, a
+  person or an API key that is refused is not in it: it is only in
+  `refusals_last_hour`, because its caller has the answer. Every start in
   `starts_dropped_last_hour` is in it too, but not the other way round.
 - `last_lost_start_ms`: when the last one was lost.
 
@@ -941,10 +945,11 @@ now, or held alerts that were lost in this clock hour or the one before:
 An alert that finds several limits reached is in the entry of the one that
 held it first. An entry does not mean that the limit is reached. After an
 outage, old alerts can wait or expire because the room is kept for new ones.
-While the limit itself is reached, `state` is `alerting` from the first alert
-that has to wait, with the open alert of that limit, as for every other
-limit. When alerts wait although the limit is not reached, `state` stays
-`ok`, and becomes `alerting` once one of them expires. The field is missing
+While an hourly limit itself is reached, `state` is `alerting` from the
+first alert that has to wait, with the open alert of that limit, as for
+every other limit. When alerts wait although no hourly limit is reached,
+such as behind `start_pace` or after an outage, `state` stays `ok`, and
+becomes `alerting` once one of them is lost. The field is missing
 when no alert waits or expired.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
