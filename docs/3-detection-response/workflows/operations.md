@@ -430,8 +430,8 @@ can have the same step ID, so compare the path too.
 The key of a map item is a value of the run, such as a host name, so the path
 shows it hashed, as in `each[3f2a]/close`. `run jobs --labels` adds the keys
 as they are to each job in a map, in `item_labels`: the `labels` described
-below. When the keys may not be read, the jobs are listed without them, and
-stderr says why. `run item-labels` returns only the keys, for up to 100 jobs
+below. When the keys can't be read, the jobs are listed without them,
+stderr says why, and the exit status is 4. `run item-labels` returns only the keys, for up to 100 jobs
 of one run:
 
 ```bash
