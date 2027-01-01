@@ -9,24 +9,24 @@ Endpoint Control replaces four record types with two:
 
 Sensors get their policies from the new records only. The extension, its price, the permissions, the sensor events, the alerts and their names stay the same. Your sensors need no update.
 
-**We converted your records for you.** Every organization with enabled App Control or Network Control records has new records that do the same, and its machines kept their protection. The old records are still there, unchanged, but they have no effect any more. Change the new ones from now on.
+**We converted your records for you.** Before a region started to read the new records, every organization there with enabled App Control or Network Control records got new ones, and we compared what both do. Where the result couldn't be the same by itself, the new records were settled by hand first. No organization was switched with a part missing, so its machines stayed covered. The old records are still there, unchanged, but they have no effect any more. Change the new ones from now on.
 
 ## What you need to do
 
-- **Records only in LimaCharlie:** nothing.
+- **Every organization that had old records:** look at [what changed in yours](#see-what-changed). Some records got another name, and a few things are reported that weren't before. D&R rules and scripts that name a policy or a rule may need the new name.
 - **Records in Git or in a file:** put the new records there and take the old ones out. Otherwise your next change to an old record does nothing. You can get the new ones as YAML with `limacharlie sync pull`, as in [Policies and rules as code](as-code.md#with-limacharlie-sync).
 - **Scripts:** see [Files and scripts](#files-and-scripts).
 
-### Convert records that you keep elsewhere
+### See what changed
 
-If you have old records that we couldn't see, such as a template that no organization used yet, save them in an organization. Then ask for the new form:
+Ask for the conversion again. It writes nothing, and shows your old records in the new form with a comparison:
 
 ```bash
 limacharlie extension request --name ext-app-control --action convert \
   --data '{"write": false}' --impersonate --output yaml
 ```
 
-This writes nothing. It needs `app_control.get` and `ext.request`. The answer has:
+It needs `app_control.get` and `ext.request`. Read `renamed` and `differences`. The answer has:
 
 | Field | Meaning |
 | --- | --- |
@@ -36,7 +36,11 @@ This writes nothing. It needs `app_control.get` and `ext.request`. The answer ha
 | `differences` | Where the result isn't the same. `needs_a_person` means that you must decide. `accepted` is for your information. |
 | `renamed` | Records that got another name, because an old app record and an old network record had the same one. |
 | `standing_down` | How many machines have a policy now that no converted record covers. |
-| `converted` | Whether the organization already has all of these records, with the same content, and nothing needs a person. |
+| `converted` | `true` when the organization has all of these records, with the same content, and nothing needs a person. It is `false` when records were settled by hand, and also after you change either the old or the new ones. |
+
+### Convert records that you keep elsewhere
+
+If you have old records that we couldn't see, such as a template that no organization used yet, save them in an organization and make the same request.
 
 With `"write": true` it also saves the new records, which needs `app_control.set`. It saves nothing while something needs a person, or when a new record with the same name and other content exists. It never changes an old record.
 
