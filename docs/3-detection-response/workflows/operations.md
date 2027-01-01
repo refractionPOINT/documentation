@@ -53,7 +53,10 @@ the approval showed it (`target_label`, `target_sensor`).
 
 Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
-`not_before_ms`, the time a delayed run becomes due.
+`not_before_ms`, the time a delayed run becomes due. Until the run begins,
+its `reason` says why it waits: `delayed` for the delay that its author set,
+`start_pace` when the region
+[holds the organization back](triggers.md#when-an-organization-starts-very-many-runs).
 
 `run get` and `run list` also show `started_ms` (when the run began, after any
 delay), `ended_ms`, and for a run that did not succeed its `failed_at` and the
@@ -704,7 +707,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
+| `send_window_passed` | The platform couldn't hand the request over within 10 minutes, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
@@ -911,19 +914,21 @@ a webhook don't count: their caller gets the refusal. A number can be up to a
 minute behind. It says how often this happens, not exactly how many events
 there were: see [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
-`starts_waiting_for_limit` has one entry for each hourly limit that holds
-alerts now or let some expire in this clock hour or the one before:
+`starts_waiting_for_limit` has one entry for each cause that holds alerts
+now, or held alerts that were lost in this clock hour or the one before:
 
-- `limit`: `max_starts_per_hour`, `max_events_per_hour` or
-  `max_events_per_source_hour`.
+- `limit`: what held them, one of `max_starts_per_hour`,
+  `max_events_per_hour`, `max_events_per_source_hour`, `start_pace`,
+  `max_active`, `queue_full`, `run_budget` and `platform_delay`. The
+  [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to
+  do about each.
 - `waiting`: how many alerts wait now. It can be a little off for a few hours
-  after a restart in the region.
+  after a restart in the region. It is 0 for the causes that only lose
+  alerts.
 - `since_ms`: when the first of the waiting alerts matched.
-- `expired_last_hour`: how many waited longer than
-  `max_start_delay_seconds` allows and never ran, while an hourly limit held
-  alerts of the workflow in the 15 minutes before. An alert that expired for
-  another reason, such as an outage or `max_active`, is only in
-  `lost_starts_last_hour`.
+- `expired_last_hour`: how many were lost. Together, the entries split
+  `lost_starts_last_hour` by cause. An alert that was lost counts once, with
+  what held the workflow's alerts last.
 - `sources`, for `max_events_per_source_hour` only: how many source
   organizations are over the limit now, 1,000 at most.
 
