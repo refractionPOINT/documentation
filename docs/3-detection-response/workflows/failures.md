@@ -232,7 +232,7 @@ async def main(w, event):
     return {"result": "isolated"}
 ```
 
-The run ends `failed`. Its `failed_step` and reason are those of `isolate`,
+The run ends `failed`. Its `failed_at` and reason are those of `isolate`,
 so the [policy alert](#when-nobody-wrote-a-handler) and every rule on
 `workflow_run_failed` see it. A run that ended by `raise` cannot be
 [recovered](operations.md#recover-a-failed-run) from its failed step,

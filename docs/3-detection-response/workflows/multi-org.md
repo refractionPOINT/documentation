@@ -754,6 +754,19 @@ limacharlie workflow fleet attention --kind rule_fault --all
   `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
+- A `waiting` or `unclear` row has `waits_for`: everything that its run waits
+  for a person with, each once. The words are `approval_on_caller` or
+  `approval_on_others`, `answer`, `signal`, `outcome` and `unknown`, as in the
+  counts below. It is never empty, and that of an `unclear` row always has
+  `outcome`. An `unclear` row without it is one whose other waits could not
+  be read in time. The row's `state` names only one of the waits, and stays
+  `signal` for an answer.
+- Where you have `workflow.approve` and may see the content of the run, a
+  `waiting` or `unclear` row also has `deciders` and `deciders_more`, as in
+  the `pending_approvals` of `workflow run list`: who may decide the approval
+  of the run that ends first. They are absent when
+  no policy lists who may decide, or none could be read. Rows have both
+  fields also without the counts.
 - With the counts, `waiting_for` says what the `waiting` runs wait for:
   `approval`, `answer` (a question to a person, named in the policy's
   `monitor.questions`), `signal` (which another system may send) and, when
@@ -788,7 +801,11 @@ limacharlie workflow fleet attention --kind rule_fault --all
 (`last_run_ms`, `last_state`, and `last_reason` when it ended without
 succeeding), its `open_alerts`, and `connection_problems` when
 connections to outside services
-[can't sign in](operations.md#numbers). Without
+[can't sign in](operations.md#numbers). It also adds
+`day_counted_since_ms`, `starts_last_day` and `failures_last_day`, the same
+numbers as in [health](operations.md#numbers). Zero means that nothing started
+or failed. A row without them has `health_withheld`, is unknown, or was read
+without `--health`: show no number then. Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
 `health_unsupported` means that the region cannot tell yet, so a missing last
 run does not mean that the workflow never ran. A row with `stop` is a workflow

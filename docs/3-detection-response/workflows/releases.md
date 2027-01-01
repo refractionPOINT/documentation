@@ -611,6 +611,24 @@ exception: when a connection, Secret or AI agent changed, it makes the
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
 
+With state `ready`, `live_since_ms` says since when new starts use this
+release. Show it as "live since", not `selected_ms`: a version saved at 6:03
+and approved at 8:48 is live since 8:48. It is the latest of these times:
+
+- when a save or a rollback selected the release
+- when a decision let it run: an approval, or the save after a revocation was
+  cleared, of the release or of a child that it pins. Another approval of a
+  release that can already run changes nothing.
+- when somebody lifted a stop that held it, for as long as the region keeps
+  that lift (120 days)
+- when Workflows found the policy on again after it was paused or turned off.
+  Nothing records when somebody did that, so this time can be some minutes
+  late, and a pause that ended before anything read the policy doesn't count.
+
+It is absent when new starts don't use the release, also while an update
+waits and the version before it goes on, and when the platform can't tell.
+`fleet status` and the live entry of `workflow history` have it too.
+
 `expires_at_ms` says when the policy expires, while the policy is on and has
 an expiry. The status, `fleet status`, health and the release it runs have it.
 From that time on, the workflow starts nothing. Workflows sends
@@ -641,7 +659,7 @@ When an update [waits for its review](#while-an-update-waits-for-its-review),
 | Field of `standing` | Meaning |
 | --- | --- |
 | `release_sha256`, `package_sha256` | That version |
-| `since_ms` | Since when new starts use it |
+| `since_ms` | Since when new starts use it, by the rules of `live_since_ms` |
 | `state`, `reason` | Its own state. `ready` means that it can start. |
 | `lost_triggers` | The policy fields whose ways to start it ended with the update, such as `allow_schedule` or `dr_rules` |
 
@@ -672,7 +690,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
-| `remove_access_tag` | The workflow's own record or its policy has an `acl:` or `segment:` tag, and Workflows uses no such record: remove the tag. The reason says which: `CANDIDATE_NOT_FOUND` for the workflow record, `NOT_ALLOWED` for the policy. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`. For others a tagged workflow record reads as missing, and a tagged policy is refused without a cause and is not in the lists. |
+| `remove_access_tag` | The workflow's own record or its policy has an `acl:` or `segment:` tag, and Workflows uses no tagged workflow record or policy: remove the tag. The reason says which: `CANDIDATE_NOT_FOUND` for the workflow record, `NOT_ALLOWED` for the policy. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`. For others a tagged workflow record reads as missing, and a tagged policy is refused without a cause and is not in the lists. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
@@ -686,7 +704,8 @@ a person has to do when that is not a review:
   minute.
 - It is absent when the platform can't tell, when another reason than a
   changed record blocks the release, and while a stop holds. Go by `lift` and
-  `reason` then.
+  `reason` then. `remove_access_tag` is the exception: an access tag on the
+  workflow's record or its policy is no changed record.
 - A workflow that never had a release, because its policy was saved but the
   release could not be made, has it too, with the record in
   `stale_reference`.
