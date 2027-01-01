@@ -2076,6 +2076,8 @@ TLS 1.2 connections send their server flight in the clear, so the event also say
 
 A key-exchange signature hashed with MD5 or SHA-1 is also a `legacy` finding.
 
+Endpoint agent releases after 5.6.1 also report RSA key exchange as `legacy`. These are the TLS 1.2 cipher suites whose name starts with `TLS_RSA_WITH_`, and earlier releases report them as `classical`. NIST [disallows](https://csrc.nist.gov/projects/crypto-transitions/timelines) this way of sending a key, and someone who records the traffic can read all of it once they have the server's private key. To fix it, turn on TLS 1.3 with a hybrid post-quantum group such as `X25519MLKEM768`. Where TLS 1.3 is not possible, allow only ECDHE suites.
+
 The fields are the same on Linux and macOS, including hybrid post-quantum key exchange, such as `X25519MLKEM768` for TLS and `sntrup761x25519-sha512` or `mlkem768x25519-sha256` for SSH.
 
 A few things to know:

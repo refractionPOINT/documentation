@@ -68,7 +68,7 @@ Every product that reports cryptography uses the same three fields, so findings 
 | `pq` | Post-quantum only. | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS |
 | `hybrid` | Classical plus post-quantum together. | X25519MLKEM768, SecP256r1MLKEM768, `sntrup761x25519-sha512`, `mlkem768x25519-sha256` |
 | `classical` | Not post-quantum, and on NIST's [list of dates](#nists-dates). Curves under 384 bits have the earliest date. | RSA 2048 or larger, ECDSA and ECDH on P-256 or larger, X25519, Ed25519, Diffie-Hellman 2048 or larger |
-| `legacy` | Weak even today. | RSA below 2048, DSA, TLS before 1.2, SSLv2 and SSLv3, SHA-1 signatures, 3DES, RC4, CBC with SHA-1, Diffie-Hellman below 2048, IKE groups 22, 23 and 24 |
+| `legacy` | Weak even today. | RSA below 2048, DSA, TLS before 1.2, SSLv2 and SSLv3, SHA-1 signatures, 3DES, RC4, CBC with SHA-1, Diffie-Hellman below 2048, IKE groups 22, 23 and 24, RSA key exchange in TLS 1.2 (the `TLS_RSA_WITH_...` cipher suites) |
 | `unknown` | The available data does not tell. | A distribution build that may carry a backported fix |
 
 `sntrup761x25519-sha512` counts as `hybrid`, but NIST has not approved sntrup761. If you must follow NIST standards, use an ML-KEM hybrid such as `mlkem768x25519-sha256`.
