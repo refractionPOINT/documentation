@@ -423,13 +423,22 @@ jq .at job.json > at.json
 can have the same step ID, so compare the path too.
 
 The key of a map item is a value of the run, such as a host name, so the path
-shows it hashed. `POST /runs/{run_id}/item-labels` returns the keys as they
-are, for up to 100 `job_ids` of one run. `items` has, in the order of the
-request, the `labels` of each job: one for each element of its path, in that
-order. A label is empty where the element has no key, and a credential in it
-is hidden. A job that is not one of the run is not in `items`, and a job in
-no map has an empty list. It needs `workflow.run.get` and
-`workflow.evidence.get`, and follows the rules of
+shows it hashed, as in `each[3f2a]/close`. `run jobs --labels` adds the keys
+as they are, in `item_labels` of each job, the outermost map first.
+`run item-labels` returns only the keys, for up to 100 jobs of one run:
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --labels
+limacharlie --oid "$OID" workflow run item-labels --run-id "$RUN_ID" --job-id "$JOB_ID"
+```
+
+In the API this is `POST /runs/{run_id}/item-labels` with `job_ids`. The
+answer's `items` has, in the order of the request, the `labels` of each job:
+one for each element of its path, in that order. A label is empty where the
+element has no key, and a credential in it is hidden. A job that is not one of
+the run is not in `items`, and a job in no map has an empty list. Both
+commands need `workflow.run.get` and `workflow.evidence.get`, and follow the
+rules of
 [step values](data.md#step-values): when the values may not be read, the
 answer has `available: false`, a `reason` and no items. Each call that shows
 some labels writes one audit entry.
@@ -541,8 +550,11 @@ oldest first. A write that went out again after a lost reply is still one item.
 | `already_done` | An earlier run made this change with the same key, and `made_by_run_id` names it |
 
 `target_label` is what the write acts on, as the approval showed it, and
-`target_sensor` the sensor. Without `workflow.approve`, a change has
-`targets_withheld: true` instead. A change of an `extension.request@1` has
+`target_sensor` the sensor. They need `workflow.approve` and a run whose
+content you may see. Without one of them a change has neither, and
+`targets_withheld` says why: `permission`, or `restricted_run` (see
+[Restricted runs](#restricted-runs)). When both hold it is `restricted_run`,
+because the permission alone would not help. A change of an `extension.request@1` has
 `extension` and `action`, what it called. The author wrote both into the
 workflow, so they are no target and stay there with `targets_withheld`. The
 table output shows them as `ext-name/action` in the column `operation`; in
