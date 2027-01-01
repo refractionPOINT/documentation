@@ -757,9 +757,11 @@ limacharlie workflow fleet attention --kind rule_fault --all
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
 - A `waiting` or `unclear` row has `waits_for`: everything that its run waits
-  for a person with, each once. The words are `approval_on_caller` or
-  `approval_on_others`, `answer`, `signal`, `outcome` and `unknown`, as in the
-  counts below. A `waiting` row always has it. An `unclear` row can lack the
+  for a person with, each once. It has one of `approval_on_caller` (you may
+  decide one of its approvals), `approval_on_others` (you may decide none)
+  and `approval` (nobody can tell), then `answer`, `signal`, `outcome` and
+  `unknown`. Show a row with `approval` to yourself too: the counts below
+  count it in `approval_on_caller`. A `waiting` row always has it. An `unclear` row can lack the
   whole field, when its other waits could not be read in time. When there,
   `waits_for` is never empty, and that of an `unclear` row always has
   `outcome`. The row's `state` names only one of the waits, and stays

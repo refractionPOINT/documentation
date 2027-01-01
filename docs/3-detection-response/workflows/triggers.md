@@ -28,7 +28,11 @@ limacharlie --oid "$OID" workflow run start score-entity --input-file event.json
 `workflow.exec`. The response is a receipt with the run ID and the release.
 Keep the key with the exact request and repeat it to recover a lost reply;
 a new key can start another run. A receipt is not a result: read the run to
-follow it. One caller can start 36,000 runs an hour in an organization.
+follow it. When the run begins later, the receipt has `not_before_ms`, when
+it begins, and `reason`, why it waits: `delayed` for a
+[delay](#keyed-starts) you asked for, `start_pace` when the region
+[holds the organization back](#when-an-organization-starts-very-many-runs).
+One caller can start 36,000 runs an hour in an organization.
 
 With `--wait SECONDS`, `run start` waits until the run has ended, at most
 that long, and prints the run with `ok`. The exit status is 0 only when the
@@ -446,7 +450,8 @@ other organizations.
   another order. Its run shows how late it began in `late_ms`.
 - A start by a webhook is accepted, and its run begins later. `created_ms`
   says when it was accepted, `not_before_ms` when it begins, and until then
-  the run's `reason` is `start_pace`. The run's time limit counts from its
+  the run's `reason` is `start_pace`, also when you asked for a delay too.
+  The answer to the start has `reason` and `not_before_ms` as well. The run's time limit counts from its
   begin. A run that waits counts as active, also for `max_active`.
 - A few starts by hand or through the API begin at once, also during a
   storm: they don't stand behind the webhooks and the rules. Above a few a
@@ -529,16 +534,30 @@ What you see:
   starts late or is lost, and `lost_starts_last_hour` has every one that was
   lost. An alert that finds several limits reached waits for the one that
   held it first. An alert that was lost counts with what held the workflow's
-  alerts last. `limit` says what held them and what to do:
+  alerts last. `limit`, with `scope` where a limit can be the workflow's own
+  or the organization's, says what held them and what to do:
 
   | `limit` | What held the alerts | What to do |
   | --- | --- | --- |
-  | `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` | An hourly limit | Raise it, or make the rule more exact |
+  | `max_starts_per_hour`, `scope: workflow` | The hourly limit of this workflow | Raise it in the policy, or make the rule more exact |
+  | `max_starts_per_hour`, `scope: organization` | The starts of an hour that the workflows without a limit of their own share | Give the workflow its own `max_starts_per_hour`, or find the workflow that used them up |
+  | `max_events_per_hour`, `max_events_per_source_hour` | An hourly limit | Raise it, or make the rule more exact |
   | `start_pace` | The organization asked for [more than its part](#when-an-organization-starts-very-many-runs) | Nothing: they start later. To lose none, raise `max_start_delay_seconds` |
-  | `max_active` | As many runs as the policy allows were under way. Only lost alerts: `waiting` is 0 | Raise it |
-  | `queue_full` | The [queue of keys](#keyed-starts) was full. Only lost alerts | Raise `queue.max_total` or `queue.max_per_key` |
-  | `run_budget` | The runs of the month were used up. Only lost alerts | Raise the budget |
-  | `platform_delay` | No limit, but a fault or a delay of the service. Only lost alerts | Nothing |
+  | `max_active` | As many runs as the policy allows were under way | Raise it |
+  | `queue_full` | The [queue of keys](#keyed-starts) was full | Raise `queue.max_total` or `queue.max_per_key` |
+  | `run_budget`, `scope: workflow` | The workflow used up its runs of the month | Raise the budget of the workflow |
+  | `run_budget`, `scope: organization` | The organization used up its runs of the month | Raise the budget of the organization |
+  | `platform_delay` | No limit, but a fault or a delay of the service | Nothing to change in the workflow. To make up for a lost alert, start the workflow by hand |
+
+  The last five hold nothing in the queue, so their `waiting` is 0 and they
+  have only lost alerts. The event of a lost alert is still stored with its
+  sensor, and so is the detection when the rule reports one: its values are
+  the inputs for a start by hand.
+- An alert that a limit refused at once counts as lost too: one above
+  `max_active`, a full queue or a used-up budget never waits, and with
+  `max_start_delay_seconds: 0` none does. These are in `refusals_last_hour`
+  as well. A start by a webhook, a person or an API key that is refused is
+  only in `refusals_last_hour`, because its caller has the answer.
 
 - An entry can exist while the limit itself is not reached, for example
   after an outage, when old alerts wait because the room is kept for new

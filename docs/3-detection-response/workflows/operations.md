@@ -731,7 +731,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `denied` | A person denied the approval. This is [no failure](#a-run-that-a-person-denied). A denial in an item of a map, a joined line or a child run ends the step above it, and its run, with `denied` too, unless another item ended without success for another reason (`child_outcome`). | Read the approval job |
+| `denied` | A person denied the approval. This is [no failure](#a-run-that-a-person-denied). A denial in an item of a map, a joined line or a child run ends the step above it, and its run, with `denied` too, unless another item ended without success for another reason (`child_outcome`). The `failure` of the step above then names the step that was denied, and the child workflow it is in. | Read the approval job |
 | `authorization_revoked` | The policy does not allow what the step asked for, the release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, the [child workflow](language.md#subflow) that the step starts is paused, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: restore or enable the record if it was deleted or disabled. A changed connection, Secret or AI agent needs no write: the new run gets a new release; with `require_review`, approve it first. For a change that [still needs a save](releases.md#when-to-write-the-policy-again), such as a recreated table, write the policy again. Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. `POLICY_PAUSED` with a `blocking_child`: end the pause of that child. Then start a new run. |
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
@@ -858,8 +858,11 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `starts_waiting_for_limit`, `rule_faults` (rule starts that
 [began no run](triggers.md#fields-that-can-be-missing)), the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
-code is running now counts in `active`. `health list` pages every workflow of
-the organization.
+code is running now counts in `active`. `needs_resolution` counts the runs
+with an outcome that somebody has to [settle](#reconcile-an-unknown-write),
+also runs that ended. They are in neither `active` nor `waiting`, and the
+count stops at 1,000. `health list` pages every workflow of the
+organization.
 
 `sandbox_waits` is about the runs with a step that has
 [waited for a sandbox](#steps-that-wait-for-a-sandbox) for more than 5
@@ -922,6 +925,8 @@ now, or held alerts that were lost in this clock hour or the one before:
   `max_active`, `queue_full`, `run_budget` and `platform_delay`. The
   [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to
   do about each.
+- `scope`, for `max_starts_per_hour` and `run_budget`: `workflow` when the
+  limit is the workflow's own, `organization` when it is the organization's.
 - `waiting`: how many alerts wait now. It can be a little off for a few hours
   after a restart in the region. It is 0 for the causes that only lose
   alerts.
@@ -1567,6 +1572,15 @@ created it again, took the operation out of it, or lowered a limit. Then:
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
   `run decide` with `--run-id`, `--approval-id` and `--decision deny`, as
   above. Or cancel the run.
+
+#### When the connection changed while the run waited
+
+When the connection that the action uses, or its Secret, was changed,
+replaced, turned off or deleted after the run started, the action can't be
+sent any more, although the policy still names the connection. Approving it
+and reading it with `run approval` are refused with `CONNECTION_CHANGED`.
+Deny it, and start the workflow again if the action is still needed. See
+[When to write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Send a signal
 

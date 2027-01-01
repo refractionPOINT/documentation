@@ -650,8 +650,8 @@ limit, even none, and still have a cursor: go on until the cursor is empty.
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
 (`workflow` or `workflow_policy`) and `name`. Only a caller who may read
-records of that kind sees `record`. `release current` and `workflow history`
-answer the same for a missing policy. They answer exactly the same for a
+records of that kind sees `record`. `release current`, `workflow history` and
+`schedule get` answer the same for a missing policy. They answer exactly the same for a
 policy that an access tag hides, and the message names both possibilities:
 nothing tells you that a hidden policy is there. Only somebody who may see the
 tag is told of it, with `remove_access_tag`. `health get` answers for a hidden
@@ -799,6 +799,9 @@ the refusal of a save of the policy. `version_because` beside it says why:
 - The first save of a policy never says `expired`, because Workflows has not
   looked at the workflow before. A record that was turned off when it expired
   doesn't say it either.
+- `workflow history` still lists the releases of a workflow whose record is
+  turned off or expired, without a live one. Without a known cause it answers
+  as `release current` does.
 
 ## Optional review
 
