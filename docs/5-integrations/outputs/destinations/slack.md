@@ -15,6 +15,15 @@ slack_api_token: xoxb-your-bot-token
 slack_channel: "#detections"
 ```
 
+## Custom transforms
+
+A [`custom_transform`](../../../4-data-queries/template-transforms.md) replaces the record in the message's attachment:
+
+- A transform that builds a JSON object is shown as JSON, in a code block.
+- A transform that builds text is shown as written, so you can use Slack's own formatting. For example, `*{{ .cat }}* on {{ .routing.hostname }}` shows the name of the detection in bold.
+
+When `attachment_text` is set, it is used for the attachment and the `custom_transform` has no effect.
+
 ## Provisioning
 
 To use this Output, you need to create a Slack App and Bot:

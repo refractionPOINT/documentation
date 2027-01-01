@@ -373,6 +373,60 @@ When `path` gives several values, `metadata_rules` is tested on each value that 
 - With `not: true`, it matches only if no value passes.
 - With an API-based lookup, each distinct value tested can use one request of your quota with that service.
 
+### has cve
+
+Matches when a known vulnerability (CVE) affects a product at a given version.
+
+```yaml
+event: OS_PACKAGES_REP
+op: scope
+path: event/PACKAGES/
+rule:
+  op: and
+  rules:
+    - op: is
+      path: event/PACKAGE_NAME
+      value: openssl
+    - op: has cve
+      product: event/PACKAGE_NAME
+      version: event/PACKAGE_VERSION
+```
+
+- `product` and `version` are required. Each is a path in the event or a [template string](../4-data-queries/template-strings.md).
+- `vendor` and `platform` are optional and narrow the search.
+- `metadata_rules` is optional and holds detection logic about the CVEs that were found, see below.
+
+On a match, the detection's `mtd` has the details of every CVE found, by product. For a product with many CVEs this is a lot of data, so check the name of the product first, as in the example.
+
+#### Filtering on the CVEs
+
+The `metadata_rules` are evaluated against an object with one key per CVE. This one matches only for a CVSS 3.1 base score above 9:
+
+```yaml
+op: has cve
+product: event/PACKAGE_NAME
+version: event/PACKAGE_VERSION
+metadata_rules:
+  op: is greater than
+  path: ?/metrics/cvssMetricV31/?/cvssData/baseScore
+  value: 9
+```
+
+To look for one CVE, test that its key exists:
+
+```yaml
+metadata_rules:
+  op: exists
+  path: CVE-2022-0778
+```
+
+#### Things to know
+
+- **Fixes from Linux distributions:** a distribution often fixes a CVE without changing the main version number of the package. The operator compares version numbers, so it can match a package that is already fixed. To follow the vulnerabilities of your hosts, use [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md).
+- **Several products:** when the paths give several values, as `event/PACKAGES/?/PACKAGE_NAME` does, the first product goes with the first version, and so on. The rule reports an error when there are not as many versions as products, for example because one package has no version. With `scope`, each package is tested on its own.
+- **No product or version in the event:** the operator does not match. With `not: true`, the rule reports an error and does not match either.
+- **A lookup that fails:** the products that could be looked up still match, and the rule reports an error that says a match may be missing. With `not: true`, the operator does not match when nothing could be proven.
+
 ### ask ai
 
 Makes one synchronous LLM request using an enabled `ai_agent` Hive record, then evaluates the returned answer with `metadata_rules`. Use it to classify events that have already passed inexpensive checks.
