@@ -4,13 +4,13 @@ Extensions built and maintained by LimaCharlie that extend the platform with add
 
 ## Available Extensions
 
-- [Application Control](app-control.md) - Application allowlisting and blocklisting on Windows, macOS and Linux
 - [Artifact](artifact.md) - Collect and store forensic artifacts
 - [BinLib](binlib.md) - Binary library management
 - [Cases](cases.md) - Case management for investigations
 - [Deception](deception.md) - Decoys on endpoints that turn a read or use into a high-fidelity detection, built to catch AI attackers
 - [DLP](dlp.md) - USB device control and data loss prevention
 - [Dumper](dumper.md) - Memory and MFT dumps from Windows hosts
+- [Endpoint Control](endpoint-control.md) - Which programs may run on Windows, macOS and Linux, and which network connections are allowed, enforced by the sensor
 - [EPP](epp.md) - Endpoint Protection Platform
 - [Exfil](exfil.md) - Choose which events sensors send to the cloud
 - [Feedback](feedback.md) - Approvals, acknowledgements and questions sent to people over Slack, Telegram, Microsoft Teams, email or the web
@@ -20,7 +20,6 @@ Extensions built and maintained by LimaCharlie that extend the platform with add
 - [Integrity](integrity.md) - File integrity monitoring
 - [Lookup Manager](lookup-manager.md) - Lookup data management
 - [Mitigations](mitigations.md) - Reversible mitigations for known-exploited vulnerabilities on hosts that cannot be patched yet, proposed automatically and drafted by an AI agent you choose
-- [Network Control](network-control.md) - Host firewall rules for Windows, macOS and Linux, enforced by the sensor
 - [Payload Manager](payload-manager.md) - Payload deployment management
 - [Playbook](playbook.md) - Python playbooks for automation _(LABS)_
 - [Reliable Tasking](reliable-tasking.md) - Guaranteed task delivery to sensors

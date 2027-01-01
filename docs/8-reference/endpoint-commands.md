@@ -99,8 +99,8 @@ For commands which emit a report/reply event type from the agent, the correspond
 
 ### app_control_policy
 
-Report the [Application Control](../5-integrations/extensions/limacharlie/app-control.md)
-policy the sensor is actually running: its mode, stance and generation, the
+Report the program policy of [Endpoint Control](../5-integrations/extensions/limacharlie/endpoint-control.md)
+that the sensor is actually running: its mode, stance and generation, the
 signing keys the sensor accepts a policy from, where the cached copy of the
 policy lives on the host, and the rules themselves. Use it to confirm that a
 host received the policy you expect, or to find out why a sensor refuses the
@@ -129,14 +129,14 @@ two to tell the causes apart:
 | `APP_CONTROL_KEY_ID` absent | The sensor was never given a policy signing key |
 | Refusal reason `21` (invalid signature), and the key id is in `APP_CONTROL_KEY_ID` | The policy was altered after it was signed |
 
-The refusal reasons are listed under [Managed alerts](../5-integrations/extensions/limacharlie/app-control.md#managed-alerts).
+The refusal reasons are listed under [Refused program policies](../5-integrations/extensions/limacharlie/endpoint-control/alerts.md#refused-program-policies).
 
 The reply lists at most 256 rules. `APP_CONTROL_N_RULES` always gives the
 policy's true rule count, so a reply listing fewer rules than that was
 capped.
 
 The reply reaches you only if the organization collects
-`APP_CONTROL_POLICY_REP`. Application Control sets this up when the
+`APP_CONTROL_POLICY_REP`. Endpoint Control sets this up when the
 [`ext-exfil`](../5-integrations/extensions/limacharlie/exfil.md) extension is
 subscribed.
 
@@ -2155,7 +2155,7 @@ The mode is held in memory. It lasts until you send the command again without `-
 | `ERROR` | Meaning |
 | --- | --- |
 | `0` | The driver changed mode |
-| `50` | The driver did not change mode: it was already in the mode you asked for, or it has to keep monitoring files for Application Control or a mitigation. This is also the normal answer on macOS and Linux |
+| `50` | The driver did not change mode: it was already in the mode you asked for, or it has to keep monitoring files for Endpoint Control or a mitigation. This is also the normal answer on macOS and Linux |
 | `110` | The sensor's kernel component is not available |
 
 **Usage Example:**

@@ -21,7 +21,7 @@ flowchart LR
 
 ## Endpoints: the EDR sensor
 
-Install the [endpoint agent](../../2-sensors-deployment/index.md) on every computer and server you monitor. It is the richest source you have, and Application Control, Vulnerability Reporting, Integrity, YARA scanning, live response and isolation all need it.
+Install the [endpoint agent](../../2-sensors-deployment/index.md) on every computer and server you monitor. It is the richest source you have, and Endpoint Control, Vulnerability Reporting, Integrity, YARA scanning, live response and isolation all need it.
 
 ### What is included and what you turn on
 
@@ -38,7 +38,7 @@ Linux audit logs are not part of the sensor stream. Collect them with the file a
 
 ### Install at scale
 
-Make one [installation key](../../2-sensors-deployment/installation-keys.md) per role and give each its tags, for example `server`, `workstation` and `vip`. Every sensor that enrolls with a key gets that key's tags, and those tags are what App Control policies, Host Posture rules, Deception policies, Exfil rules and your own D&R rules target later. Git Sync can create the same key names and tags in every tenant. The keys themselves are each organization's own enrollment credentials, so send each customer the keys from their own organization.
+Make one [installation key](../../2-sensors-deployment/installation-keys.md) per role and give each its tags, for example `server`, `workstation` and `vip`. Every sensor that enrolls with a key gets that key's tags, and those tags are what Endpoint Control policies, Host Posture rules, Deception policies, Exfil rules and your own D&R rules target later. Git Sync can create the same key names and tags in every tenant. The keys themselves are each organization's own enrollment credentials, so send each customer the keys from their own organization.
 
 Use the tools the customer already has:
 

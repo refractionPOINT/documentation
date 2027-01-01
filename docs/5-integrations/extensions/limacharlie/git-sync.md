@@ -55,7 +55,7 @@ Git Sync handles these types:
 | Installation keys | `installation_keys:` | `sync_installation_keys`, `export_installation_keys` |
 | Hive records | `hives: <hive>:` | `sync_hives.<hive>`, `export_hives.<hive>` |
 
-Detection rules, false-positive rules, lookups, saved queries, YARA rules, AI agents and the settings of extensions such as Exfil, Integrity and Artifact are all hive records: `dr-general`, `fp`, `lookup`, `query`, `yara`, `ai_agent` and `extension_config` (one record per extension, named after it, for example `ext-exfil`). So is the configuration of Email Security, Cloud Security and Host Posture; see [Email Security, Cloud Security and Host Posture](#email-security-cloud-security-and-host-posture). The hives you can enable are listed by `limacharlie extension schema --name ext-git-sync`.
+Detection rules, false-positive rules, lookups, saved queries, YARA rules, AI agents and the settings of extensions such as Exfil, Integrity and Artifact are all hive records: `dr-general`, `fp`, `lookup`, `query`, `yara`, `ai_agent` and `extension_config` (one record per extension, named after it, for example `ext-exfil`). So is the configuration of Email Security, Cloud Security and Host Posture; see [Email Security, Cloud Security and Host Posture](#email-security-cloud-security-and-host-posture). Endpoint Control has `endpoint_control_policy` and `endpoint_control_rule`; see [Policies and rules as code](endpoint-control/as-code.md). The hives you can enable are listed by `limacharlie extension schema --name ext-git-sync`.
 
 A pull applies `secret`, `yara` and `lookup` first, so records that reference them find them. The other hives follow in a fixed order, with each product's connection records before its other records.
 

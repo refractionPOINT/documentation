@@ -149,8 +149,7 @@ These are the main command groups, as of version 5.38.0. Run `limacharlie --vers
 
 | Group | What it does | Learn more |
 |-------|--------------|------------|
-| `app-control` | Control which applications can run | [App Control](../5-integrations/extensions/limacharlie/app-control.md) |
-| `network-control` | Manage the host firewall policies and rules | [Network Control](../5-integrations/extensions/limacharlie/network-control.md) |
+| `endpoint-control` | Decide which programs may run and which connections are allowed, and check a machine | [Endpoint Control](../5-integrations/extensions/limacharlie/endpoint-control.md) |
 | `mitigation` | Apply and revert mitigations on hosts | [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) |
 | `host-posture` | Check hosts for misconfigurations, and manage the rules | [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md) |
 | `deception` | Manage decoys and read their hits | [Deception](../5-integrations/extensions/limacharlie/deception.md) |

@@ -1,8 +1,8 @@
-# Application Control on Linux
+# Programs on Linux
 
 ## Overview
 
-On Linux, [Application Control](../app-control.md) uses the same policies, rules, modes and events as on Windows and macOS, managed from the same console pages and the same two Config Hive types. It needs endpoint agent **5.4.4** or later: an older Linux sensor ignores the policy. This page covers what is different on Linux: how the sensor enforces, what a host needs, what stands in for code signatures, the limits, and how to check a host before you roll out.
+On Linux, [Endpoint Control](../endpoint-control.md) uses the same policies, rules, modes and events as on Windows and macOS. Controlling programs needs endpoint agent **5.4.4** or later: an older Linux sensor ignores that part of the policy. This page covers what is different on Linux for programs: how the sensor enforces, what a host needs, what stands in for code signatures, the limits, and how to check a host before you roll out. For connections on Linux, see [Network](network.md#platform-support).
 
 - The sensor is the enforcement point. It asks the kernel to be consulted before a program file is opened for execution and answers allow or deny. There is no kernel module and no driver.
 - Linux programs carry no code signature. OS vendor trust comes from the package manager instead: a file counts as the vendor's own when a package signed by the distribution owns it and its content still matches what the package installed.
@@ -11,37 +11,39 @@ On Linux, [Application Control](../app-control.md) uses the same policies, rules
 ## Requirements
 
 - Endpoint agent **5.4.4** or later, installed as the service, so that it runs as root. See [Linux installation](../../../../2-sensors-deployment/endpoint-agent/linux/installation.md).
-- Kernel **5.0** or later, built with `CONFIG_FANOTIFY_ACCESS_PERMISSIONS`. Every mainstream distribution kernel released since 2019 has it. A host on an older kernel, such as the 3.10 kernel of RHEL and CentOS 7, cannot enforce. Give it a `permissive` policy: it then reports would-be blocks. In `permissive_sync` or `enforcing` it blocks nothing and reports no executions.
+- Kernel **5.0** or later, built with `CONFIG_FANOTIFY_ACCESS_PERMISSIONS`. Every mainstream distribution kernel released since 2019 has it. A host on an older kernel, such as the 3.10 kernel of RHEL and CentOS 7, cannot enforce. Give it a policy with `mode: audit`: it then reports would-be blocks. In `rehearsal` or `enforcing` it blocks nothing and reports no executions.
 - `CAP_SYS_ADMIN` in the initial user namespace. The service install has it. A sensor running in a container, or under a service unit that drops capabilities, cannot take exec permission events.
-- `dpkg` (Debian, Ubuntu) or `rpm` (Red Hat Enterprise Linux, Fedora, CentOS, Rocky Linux, AlmaLinux, Amazon Linux, Oracle Linux, SUSE, openSUSE) for OS vendor trust. On a host with neither, nothing is vendor trusted. An enforcing allowlist with `trust_os_vendor: true` then [runs in Rehearsal](#when-the-host-has-no-package-information) instead of enforcing, and an enforcing allowlist with `trust_os_vendor: false` is refused when you save it, because no sensor can apply it. To enforce on such a host, use a `blocklist`.
-- The extension, the permissions and the sensor version requirements of the [main page](../app-control.md#requirements), and a policy whose `platforms` names `linux`. An empty `platforms` list reaches Windows and macOS only, so a Linux host is never matched by a policy that does not name it. The console's `install-mode` and `lockdown` policies reach Linux hosts once they name `linux`, which new ones do, so [install mode](../app-control.md#install-mode) and [lockdown](../app-control.md#lockdown) work on Linux. Older ones with no platform list do not until you extend them to Linux from the console. Each host gets the first live policy it matches, by priority and then name: a Linux policy ordered before them still wins on the hosts carrying its tags.
+- `dpkg` (Debian, Ubuntu) or `rpm` (Red Hat Enterprise Linux, Fedora, CentOS, Rocky Linux, AlmaLinux, Amazon Linux, Oracle Linux, SUSE, openSUSE) for OS vendor trust. On a host with neither, nothing is vendor trusted. An enforcing policy that blocks by default then [runs in rehearsal](#when-the-host-has-no-package-information) instead. To enforce on such a host, use `default: allow` and block what you don't want.
+- The extension and the rest of the [requirements](../endpoint-control.md#requirements).
 
-Linux Application Control has been exercised on Ubuntu 20.04, 24.04 and 26.04, Oracle Linux 9 and Fedora 45. On CentOS 7 the sensor reports but cannot enforce.
+A policy without `platforms` covers Linux too. To leave Linux out, write `platforms: [windows, macos]`.
+
+Program control on Linux has been exercised on Ubuntu 20.04, 24.04 and 26.04, Oracle Linux 9 and Fedora 45. On CentOS 7 the sensor reports but cannot enforce.
 
 ## How it works on Linux
 
-The sensor places a fanotify exec-permission mark on every mounted filesystem it can see. From then on the kernel pauses each `execve` until the sensor has answered for the file being opened. The sensor judges the file through the policy's [evaluation order](../app-control.md#how-it-works), with package provenance in the place of OS vendor trust, and answers. A denied execution fails with `Operation not permitted` before any of its code runs. An allowed one proceeds; the round trip is well under a millisecond for a path or vendor decision.
+The sensor places a fanotify exec-permission mark on every mounted filesystem it can see. From then on the kernel pauses each `execve` until the sensor has answered for the file being opened. The sensor judges the file in the [usual order](decisions.md#programs), with package provenance in the place of OS vendor trust, and answers. A blocked execution fails with `Operation not permitted` before any of its code runs. An allowed one proceeds; the round trip is well under a millisecond for a path or vendor decision.
 
 Points worth knowing:
 
 - **Every filesystem on the host is covered, as it appears.** The sensor re-reads the mount table when it changes, so a filesystem mounted after the sensor started is marked within a few seconds. Pseudo filesystems (`proc`, `sysfs`, `cgroup`, `devpts` and the like), every FUSE filesystem and `overlay` (container images, see [Containers](#containers)) are left unmarked on purpose.
 - **Private mount namespaces are covered too.** The mark is placed on each filesystem, not on one view of it, so it follows a process into a mount namespace of its own: a systemd service with `PrivateTmp` or `ProtectSystem`, a program started with `unshare -m`, or a container running a program from a host volume. The policy judges those executions like any other.
-- **A decision has a budget** of 1.5 seconds, which hashing a large file from a slow disk can exceed. With endpoint agent **5.6.0** and later, the sensor then answers with the decision it can reach [without the hash](../app-control.md#programs-the-sensor-cannot-hash): under an `enforcing` allowlist, a program that only its hash could have allowed is refused with reason `13`. Otherwise the execution is allowed, and anything the sensor then reports about it shows `APP_CONTROL_IS_ENFORCED` `0`.
-- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. Under an enforcing allowlist, a refused script fails with `bad interpreter: Operation not permitted`: the script file is refused, not the interpreter. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution. With endpoint agent **5.6.0** and later, Audit (`permissive`) also reports the `#!` scripts that Enforcing would block. Older sensors judge only the interpreter in Audit, so do not rely on their reports to find the scripts you need to allow.
+- **A decision has a budget** of 1.5 seconds, which hashing a large file from a slow disk can exceed. With endpoint agent **5.6.0** and later, the sensor then answers with the decision it can reach [without the hash](programs.md#programs-the-sensor-cannot-hash): when the policy blocks by default, a program that only its hash could have allowed is refused with reason `13`. Otherwise the execution is allowed, and anything the sensor then reports about it shows `APP_CONTROL_IS_ENFORCED` `0`.
+- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. In an enforcing policy, a refused script fails with `bad interpreter: Operation not permitted`: the script file is refused, not the interpreter. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution. With endpoint agent **5.6.0** and later, `audit` also reports the `#!` scripts that `enforcing` would block. Older sensors judge only the interpreter in `audit`, so do not rely on their reports to find the scripts you need to allow.
 - **Lineage.** Trusted installers work as on the other platforms. On Linux the sensor also looks through subshells and pipelines, which fork without executing a file, so a command started from `$( )` inside a package maintainer script still inherits the installer's trust.
 - **The sensor's own commands are not judged.** Programs the sensor starts itself, such as a `run` task sent from the cloud, run without a verdict.
 
 !!! warning "Fail-open"
-    The sensor is the only enforcement point. When the sensor is not running, the kernel releases every pending execution and the host runs without Application Control. A sensor restart, and the sensor's own module upgrades, pause enforcement for about two seconds each. Nothing on the host can block while the sensor is down. Ubuntu's `needrestart` restarts the sensor after an `apt install`, which opens the same two-second window.
+    The sensor is the only enforcement point. When the sensor is not running, the kernel releases every pending execution and every program runs. A sensor restart, and the sensor's own module upgrades, pause enforcement for about two seconds each. Nothing on the host can block while the sensor is down. Ubuntu's `needrestart` restarts the sensor after an `apt install`, which opens the same two-second window.
 
 ## Rules on Linux
 
-| Kind | On Linux |
+| In a rule | On Linux |
 | --- | --- |
 | `path` | Matches. A value ending in `/` matches every file under that directory. Matching is case-insensitive for ASCII characters, as on the other platforms. |
-| `sha256` | Matches, when the sensor [can hash the file](../app-control.md#programs-the-sensor-cannot-hash). |
-| `signer`, `signing_id`, `signer_root` | Never match. A Linux file carries no signature, so a rule of one of these kinds is simply never satisfied on a Linux host. |
-| `installer` | Works, named by `path`. |
+| `sha256` | Matches, when the sensor [can hash the file](programs.md#programs-the-sensor-cannot-hash). |
+| `signer`, `signing_id`, `signer_root` | Never match. A Linux file carries no signature, so an app named this way is simply never found on a Linux host. |
+| `trusted_installer` | Works, with the app named by `path`. |
 
 Two things about paths:
 
@@ -50,34 +52,31 @@ Two things about paths:
 
 ### Package managers as trusted installers
 
-Under an `allowlist`, package installation and upgrades need the package manager named as a trusted installer, because the maintainer scripts a package runs are written to temporary locations at install time and belong to no package: `dpkg` runs them from `/var/lib/dpkg/tmp.ci/`, `rpm` writes each scriptlet to `/var/tmp/` and runs it with the shell. Without an installer rule, an `allowlist` refuses the first maintainer script and the install fails half way.
+When the policy blocks by default, package installation and upgrades need the package manager named as a [trusted installer](rules.md#trusted-installers), because the maintainer scripts a package runs are written to temporary locations at install time and belong to no package: `dpkg` runs them from `/var/lib/dpkg/tmp.ci/`, `rpm` writes each scriptlet to `/var/tmp/` and runs it with the shell. Without the rule, the sensor refuses the first maintainer script and the install fails half way.
 
-Add one [installer rule](../../../../7-administration/config-hive/app-control-rule.md#installer-rules) per package manager binary on the host:
+One rule can name all the package manager binaries on your hosts. A path that a host doesn't have does no harm.
 
-| Distribution family | Installer rules |
+| Distribution family | Package manager binaries |
 | --- | --- |
 | Debian, Ubuntu | `/usr/bin/apt`, `/usr/bin/apt-get`, `/usr/bin/dpkg` |
 | RHEL 8 and 9 and derivatives, Oracle Linux, Amazon Linux 2023 | `/usr/bin/rpm`, `/usr/bin/dnf-3`, `/usr/bin/microdnf` when present |
 | Fedora 41 and later | `/usr/bin/rpm`, `/usr/bin/dnf5`, `/usr/bin/dnf-3` when present |
 
-For example, saved as `installer-dpkg.json`:
+For Debian and Ubuntu, saved as `apt-dpkg.yaml`:
 
-```json
-{
-    "action": "installer",
-    "kind": "path",
-    "value": "/usr/bin/dpkg"
-}
+```yaml
+apps:
+  - path: /usr/bin/apt
+  - path: /usr/bin/apt-get
+  - path: /usr/bin/dpkg
+trusted_installer: true
 ```
 
 ```bash
-limacharlie app-control rule set \
-  --key installer-dpkg \
-  --input-file installer-dpkg.json \
-  --enabled
+limacharlie endpoint-control rule set --key apt-dpkg --input-file apt-dpkg.yaml --enabled
 ```
 
-`apt` and `apt-get` are owned by the distribution, so vendor trust already allows them to run; they are named as installers because they run the packages' configuration scripts, through `dpkg-preconfigure` and debconf, before `dpkg` is involved. The three rules together are the set the Debian and Ubuntu upgrades were verified with. The same mechanism serves any other installer you rely on, such as a configuration-management agent or `pip`, with the same breadth of trust the [main page](../app-control.md#self-updating-software-and-trusted-installers) describes.
+The rule needs no `run: allow`, because the distribution owns these files and vendor trust already lets them run. `apt` and `apt-get` are named as installers because they run the packages' configuration scripts, through `dpkg-preconfigure` and debconf, before `dpkg` is involved. The three together are the set the Debian and Ubuntu upgrades were verified with. You can name any other installer you rely on the same way, such as a configuration-management agent or `pip`. It is then [trusted as broadly](programs.md#self-updating-software-and-trusted-installers).
 
 ## OS vendor trust: package provenance
 
@@ -102,21 +101,21 @@ Vendor trust therefore does not cover:
 
 ### Package upgrades
 
-The index is rebuilt within about two seconds of a change to the package database, and the sensor knows when a transaction is in progress. During that window, a file a platform package owns, whose content no longer matches the index, is **allowed** rather than refused, and reported as `APP_CONTROL_UNRESOLVED` with reason `52`. That is what lets `glibc`, `systemd` and `coreutils` be replaced under an `enforcing` allowlist without refusing the system's own loader. Process 1 is never denied on any policy, and is reported with reason `53` when it would have been.
+The index is rebuilt within about two seconds of a change to the package database, and the sensor knows when a transaction is in progress. During that window, a file a platform package owns, whose content no longer matches the index, is **allowed** rather than refused, and reported as `APP_CONTROL_UNRESOLVED` with reason `52`. That is what lets `glibc`, `systemd` and `coreutils` be replaced in an enforcing policy without refusing the system's own loader. Process 1 is never denied on any policy, and is reported with reason `53` when it would have been.
 
 ### When the host has no package information
 
-On Linux, OS vendor trust comes entirely from the package index. If the index lists no platform package at all, for example on a host with neither `dpkg` nor `rpm`, or one whose package database the sensor cannot read, an enforcing allowlist would refuse every program the operating system ships, `sshd` and systemd's own helpers included.
+On Linux, OS vendor trust comes entirely from the package index. If the index lists no platform package at all, for example on a host with neither `dpkg` nor `rpm`, or one whose package database the sensor cannot read, an enforcing policy that blocks by default would refuse every program the operating system ships, `sshd` and systemd's own helpers included.
 
-So the sensor does not enforce such a policy there. When the installed policy is an `enforcing` `allowlist` with `trust_os_vendor: true` and the index lists no platform package, the sensor runs it in Rehearsal (`permissive_sync`): every execution is judged and reported, and nothing is refused. It returns to enforcing as soon as the index lists platform packages.
+So the sensor does not enforce such a policy there. It runs the policy in `rehearsal`: every execution is judged and reported, and nothing is refused. It returns to enforcing as soon as the index lists platform packages.
 
-You can see this state in the host's `APP_CONTROL_STATUS`: `APP_CONTROL_MODE` reads `2` (permissive_sync), and `APP_CONTROL_DEGRADED` has bit `0x400` set (see the [EDR events reference](../../../../8-reference/edr-events.md#app_control_policy_rep)).
+You can see this state in the host's `APP_CONTROL_STATUS`: `APP_CONTROL_MODE` reads `2` (rehearsal), and `APP_CONTROL_DEGRADED` has bit `0x400` set (see the [EDR events reference](../../../../8-reference/edr-events.md#app_control_policy_rep)).
 
 This applies only when the index lists no platform package at all. On a host where some packages are recognized and others are not, the policy enforces, and programs from the unrecognized packages are refused unless a rule allows them.
 
 ## Programs that are already running
 
-[`on_enable`](../app-control.md#programs-that-are-already-running) works as described on the main page. On Linux, `terminate` never stops process 1 or 2, a kernel thread, or the sensor itself. With endpoint agent **5.6.0** and later, the sensor does not report its own process as `APP_CONTROL_RESIDENT`. A program refused only because no rule matched it, when the policy names installers, is reported and left running, as on the other platforms.
+[`on_enable`](programs.md#programs-that-are-already-running) works as on the other platforms. On Linux, `terminate` never stops process 1 or 2, a kernel thread, or the sensor itself. With endpoint agent **5.6.0** and later, the sensor does not report its own process as `APP_CONTROL_RESIDENT`. A program refused only because no rule matched it, when the policy has trusted installers, is reported and left running.
 
 ## Containers
 
@@ -124,7 +123,7 @@ Programs in a container's image run without being judged, whatever the policy. T
 
 | What a container runs | Judged |
 | --- | --- |
-| A program from the container's image, started by Docker, podman, containerd or CRI-O running as root | No. It runs, and no Application Control event is reported for it. |
+| A program from the container's image, started by Docker, podman, containerd or CRI-O running as root | No. It runs, and no event is reported for it. |
 | A file written inside the container at runtime, such as a binary dropped into its `/tmp` | Yes, under the host path of the container's writable layer. |
 | A program on a host volume mounted into the container | Yes, under its host path. |
 | A program in a rootless container (podman or Docker run by an unprivileged user) | Yes, under the host path of its layer. |
@@ -134,7 +133,7 @@ The sensor recognizes a program as an image's when the file is in a read-only la
 Points worth knowing:
 
 - **The image is trusted as a whole.** A malicious image runs, so control what images your hosts can pull, through your registry and runtime configuration.
-- **Under an allowlist, rootless containers need rules.** Their programs belong to no host package, so an allowlist refuses them unless a `path` or `sha256` rule allows them.
+- **When the policy blocks by default, rootless containers need rules.** Their programs belong to no host package, so they are refused unless a `path` or `sha256` rule allows them.
 - **On older kernels, executions through an overlay are not reported to the sensor at all.** The 6 series kernels report them; the 5.4 kernel of Ubuntu 20.04 does not. On such a host, nothing a container runs from its own filesystem is judged, including files written at runtime. Programs on host volumes are still judged.
 
 ## Limitations
@@ -149,7 +148,7 @@ Points worth knowing:
 
 ## Events on Linux
 
-The events are the ones described in [Reading would-be blocks](../app-control.md#reading-would-be-blocks) and in the [EDR events reference](../../../../8-reference/edr-events.md#app_control_denied), with these differences:
+The events are the ones described in [Read what would be blocked](programs.md#read-what-would-be-blocked) and in the [EDR events reference](../../../../8-reference/edr-events.md#app_control_denied), with these differences:
 
 - `APP_CONTROL_SIGNER`, `APP_CONTROL_SIGNING_ID`, the thumbprints and the application identity fields are absent.
 - `APP_CONTROL_SIGNATURE_STATUS` is present and is `2` (unsigned), because a Linux file carries no signature.
@@ -158,7 +157,7 @@ The events are the ones described in [Reading would-be blocks](../app-control.md
 - `FILE_PATH` is the path of the file that was opened, after symbolic links.
 
 - `APP_CONTROL_REASON` can be `12`: no rule matched, and the sensor could not verify the program's path. It happens when a process in a mount namespace of its own runs a file the host cannot name. `FILE_PATH` is then the name that process used, and no path rule can match it.
-- `APP_CONTROL_REASON` can be `13`: nothing allowed the program, and [the sensor could not hash it](../app-control.md#programs-the-sensor-cannot-hash).
+- `APP_CONTROL_REASON` can be `13`: nothing allowed the program, and [the sensor could not hash it](programs.md#programs-the-sensor-cannot-hash).
 - With endpoint agent **5.6.0** and later, a refused execution carries the user (`USER_ID`) and the launching process (`PARENT`, with its path), even when the launcher exits right away.
 
 Every Linux sensor also reports what its host can do, with or without a policy, in the `APP_CONTROL_HOST` sequence of `APP_CONTROL_STATUS`. It is sent in each `SYNC` and in the reply to the [`app_control_policy`](../../../../8-reference/endpoint-commands.md#app_control_policy) command:
@@ -176,7 +175,7 @@ Every Linux sensor also reports what its host can do, with or without a policy, 
 
 ## Observations on Linux
 
-The [Observations](../app-control.md#observations) tab lists Linux programs beside the others. Use the **Linux** platform filter to see only those. A row is one file content, so the same program on every server is one row, and its next version is a new one.
+[Observations](observations.md) list Linux programs beside the others. Filter by platform to see only those. A row is one file content, so the same program on every server is one row, and its next version is a new one.
 
 When you allow a Linux program, the rule is chosen in this order:
 
@@ -195,7 +194,7 @@ A path rule is accepted for a file under `/usr` (`/usr/local` included), `/bin`,
 
 These are the defaults of the distributions, not a check of your hosts. If you gave a directory under `/opt` or `/usr/local` to another user, allow its programs by `sha256` instead.
 
-A `sha256` rule does not cover a program over 50 MiB that no distribution package or trusted installer put there, because the sensor [does not hash it](../app-control.md#programs-the-sensor-cannot-hash). Write a `path` rule for it yourself, in a location only root can change.
+A `sha256` rule does not cover a program over 50 MiB that no distribution package or trusted installer put there, because the sensor [does not hash it](programs.md#programs-the-sensor-cannot-hash). Write a `path` rule for it yourself, in a location only root can change.
 
 A path rule covers one place. When some hosts reported the same file elsewhere, the plan names another path it was seen at. Choose `sha256` to cover every copy.
 
@@ -254,7 +253,7 @@ EOF
 | Output | Meaning |
 | --- | --- |
 | `exec permission events: available` | The host can enforce. |
-| `unavailable (fanotify_mark: Invalid argument)` | The kernel predates exec permission events (kernel 3.10 and 4.x). The host can only report, with a `permissive` policy. |
+| `unavailable (fanotify_mark: Invalid argument)` | The kernel predates exec permission events (kernel 3.10 and 4.x). The host can only report, with `mode: audit`. |
 | `unavailable (fanotify_init: Operation not permitted)` | Not run as root, or `CAP_SYS_ADMIN` is missing. Run it with `sudo`; inside a container, the sensor will fail the same way. |
 
 ### 3. Privilege of the sensor service
@@ -325,15 +324,15 @@ respond:
     name: app-control-linux-no-exec-hook
 ```
 
-Then follow the [rollout](../app-control.md#rolling-out) on the main page: Audit first, read the `APP_CONTROL_DENIED` events or the [Observations](#observations-on-linux) tab, add the installer rules and the path rules the reports call for, and only then move the host to Rehearsal and Enforcing.
+Then [roll out in steps](../endpoint-control.md#roll-out-in-steps): `audit` first, read the `APP_CONTROL_DENIED` events or the [Observations](#observations-on-linux), add the trusted installers and the path rules the reports call for, and only then move the host to `rehearsal` and `enforcing`.
 
-!!! warning "Enroll new hosts into Audit, not Enforcing"
-    A host that joins an `enforcing` allowlist at enrollment is judged from the moment the policy arrives. A host whose package index lists no platform package at all is [held in Rehearsal](#when-the-host-has-no-package-information), but a host where only some packages are recognized is not: the policy refuses the programs of every other package, which can include the host's own daemons. Target enforcing policies by tag and add the tag only after the host's first Audit reports show the system's own programs as vendor trusted.
+!!! warning "Enroll new hosts into `audit`, not `enforcing`"
+    When an enforcing policy blocks by default, a host that gets it at enrollment is judged from that moment. A host whose package index lists no platform package at all is [held in rehearsal](#when-the-host-has-no-package-information), but a host where only some packages are recognized is not: the policy refuses the programs of every other package, which can include the host's own daemons. Target enforcing policies by tag and add the tag only after the host's first `audit` reports show the system's own programs as vendor trusted.
 
 ## See Also
 
-- [Application Control](../app-control.md)
-- [Application Control policies](../../../../7-administration/config-hive/app-control-policy.md)
-- [Application Control rules](../../../../7-administration/config-hive/app-control-rule.md)
+- [Programs](programs.md)
+- [Policies](policies.md)
+- [Rules](rules.md)
 - [Linux installation](../../../../2-sensors-deployment/endpoint-agent/linux/installation.md)
 - [EDR events reference](../../../../8-reference/edr-events.md#app_control_denied)

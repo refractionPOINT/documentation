@@ -89,7 +89,7 @@ By default, the following types of telemetry are collected on Windows-based syst
 - **Users:** the user accounts seen on the host (`USER_OBSERVED`).
 - **System changes:** changes to services, drivers and programs that start automatically (`SERVICE_CHANGE`, `DRIVER_CHANGE`, `AUTORUN_CHANGE`).
 - **Windows Event Logs:** the logs you choose to collect (`WEL`).
-- **Detections and blocks made on the host:** YARA matches (`YARA_DETECTION`), and what Application Control and mitigations blocked or would have blocked, when you use those features.
+- **Detections and blocks made on the host:** YARA matches (`YARA_DETECTION`), and the programs and connections that Endpoint Control and mitigations blocked, reported or would have blocked, when you use those features.
 - **State of the sensor:** its connections to LimaCharlie (`CONNECTED`) and its answers to the commands it receives (`RECEIPT`).
 - **Replies to commands:** the events with a name that ends in `_REP`, such as `OS_PROCESSES_REP` or `FILE_GET_REP`. The sensor sends one only when a user, a rule or an extension asks for that information.
 

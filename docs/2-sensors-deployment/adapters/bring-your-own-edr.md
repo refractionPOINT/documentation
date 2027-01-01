@@ -240,7 +240,7 @@ Adapters only bring data in. To act on an endpoint that has no LimaCharlie senso
 
 ## What you don't get without the LimaCharlie sensor
 
-Live response, LimaCharlie isolation, Application Control, YARA scanning and Vulnerability Reporting all need the [LimaCharlie sensor](../index.md) on the endpoint.
+Live response, LimaCharlie isolation, Endpoint Control, YARA scanning and Vulnerability Reporting all need the [LimaCharlie sensor](../index.md) on the endpoint.
 
 ## Cost
 

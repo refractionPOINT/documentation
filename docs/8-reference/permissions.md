@@ -315,12 +315,12 @@ approval; they do not grant organization API permissions. See
 | app.get.mtd | View app metadata only |
 | app.set.mtd | Modify app metadata only |
 
-### Application Control
+### Endpoint Control
 
 | Permission | Description |
 | --- | --- |
-| app_control.get | Read Application Control and Network Control policies and rules. Reading Observations also needs `ext.request` |
-| app_control.set | Create, modify and delete Application Control and Network Control policies and rules, and their metadata |
+| app_control.get | Read Endpoint Control policies and rules. Checking a machine, counting the machines a change touches and reading Observations also need `ext.request` |
+| app_control.set | Create, modify and delete Endpoint Control policies and rules, and their metadata |
 
 ### Host Posture
 

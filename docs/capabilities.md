@@ -113,31 +113,18 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - CLI: `limacharlie extension subscribe --name ext-vulnerability-reporting`, `limacharlie vulnerability`
 - Pricing: `vulnerability_reporting`
 
-### Application Control {#app-control}
+### Endpoint Control {#endpoint-control}
 
-- What it does: Decides which programs may run, with an allowlist or a blocklist that the sensor enforces when a process starts. Start in audit mode, then enforce. One tag locks a host down.
-- Good fit for: Servers and workstations with a stable set of software, and teams ready to handle blocked-program requests.
+- What it does: Decides which programs may run on a computer, and which network connections are allowed by program, address, domain and port. The sensor enforces both on Windows, macOS and Linux. Start in audit mode, which only reports, then enforce. One tag locks a computer down. The network part needs sensor 5.6.0 or later, and on Windows kernel driver 5.6.0 or later.
+- Good fit for: Servers and workstations with a stable set of software or known destinations, and teams ready to handle requests when something is blocked.
 - Requires: [EDR sensor](#edr) 5.4.0 or later (5.4.4 on Linux)
-- Works with: [Event collection (Exfil)](#exfil), which collects the events behind Observations and alerts
-- You provide: Decide the policy and which hosts it covers.
+- Works with: [Event collection (Exfil)](#exfil), which collects the events that show what a policy blocks or would block
+- You provide: Decide the policy and which computers it covers. Before you block outbound traffic by default, allow DNS and, on cloud VMs, the metadata service.
 - Onboarding: `optional`
-- Set up: [Application Control](5-integrations/extensions/limacharlie/app-control.md)
-- Console: **Sensors > Endpoint Control > Applications**. For one host, open **Sensors**, select the host, then **Overview** and **Endpoint controls** where available.
-- CLI: `limacharlie app-control`
+- Set up: [Endpoint Control](5-integrations/extensions/limacharlie/endpoint-control.md)
+- Console: **Sensors > Endpoint Control**
+- CLI: `limacharlie endpoint-control`
 - Pricing: `app_control`
-
-### Network Control {#network-control}
-
-- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. On Windows it also needs sensor kernel driver 5.6.0 or later.
-- Good fit for: Servers and workstations that should only reach known destinations, such as a default-deny outbound policy for a managed fleet, and teams ready to maintain the allow list.
-- Requires: [EDR sensor](#edr) 5.6.0 or later, and [Application Control](#app-control)'s extension, which carries it
-- Works with: [Event collection (Exfil)](#exfil), which collects the events that show what a policy denies
-- You provide: Decide the policy and the hosts it covers. On cloud VMs, allow the metadata service and DNS before enforcing.
-- Onboarding: `advanced`
-- Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
-- Console: **Sensors > Endpoint Control > Network**, then **Check sensor status** where available to compare a saved policy with one online sensor.
-- CLI: `limacharlie network-control`
-- Pricing: pricing page (no product key in the Pricing API yet)
 
 ### File and registry integrity monitoring {#integrity}
 

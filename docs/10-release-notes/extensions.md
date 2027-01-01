@@ -19,7 +19,7 @@ See [Decoys](../5-integrations/extensions/limacharlie/deception/decoys.md) for e
 
 ### Extensions: Network Control is generally available
 
-[Network Control](../5-integrations/extensions/limacharlie/network-control.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
+[Network Control](../5-integrations/extensions/limacharlie/endpoint-control/network.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
 
 ### Extensions: Mitigations 1.35.0 works without Vulnerability Reporting
 
