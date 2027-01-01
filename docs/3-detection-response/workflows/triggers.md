@@ -550,7 +550,9 @@ What you see:
   | `platform_delay` | No limit, but a fault or a delay of the service | Nothing to change in the workflow. To make up for a lost alert, start the workflow by hand |
 
   The last five hold nothing in the queue, so their `waiting` is 0 and they
-  have only lost alerts. The event of a lost alert is still stored with its
+  have only lost alerts. Alerts that Workflows keeps after a fault of the
+  service are in no entry while they wait; they show under `platform_delay`
+  only once they are lost. The event of a lost alert is still stored with its
   sensor, and so is the detection when the rule reports one: its values are
   the inputs for a start by hand.
 - An alert that a limit refused at once counts as lost too: one without a

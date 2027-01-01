@@ -902,8 +902,11 @@ Each is missing when there is none.
   `state` is `alerting`, also when `alerts` is empty. An alert that a limit
   refused at once is in `refusals_last_hour` too. A start by a webhook, a
   person or an API key that is refused is not in it: it is only in
-  `refusals_last_hour`, because its caller has the answer. Every start in
-  `starts_dropped_last_hour` is in it too, but not the other way round.
+  `refusals_last_hour`, because its caller has the answer. Also not in it: a
+  late start that the policy refuses when it arrives (a paused or inactive
+  workflow, a rule that is no longer allowed), and a rule fault in
+  `rule_faults` below. Every start in `starts_dropped_last_hour` is in it
+  too, but not the other way round.
 - `last_lost_start_ms`: when the last one was lost.
 
 `rule_faults` counts the starts of D&R rules that began no run because they
@@ -1584,8 +1587,12 @@ created it again, took the operation out of it, or lowered a limit. Then:
 When the connection that the action uses, or its Secret, was changed,
 replaced, turned off or deleted after the run started, the action can't be
 sent any more, although the policy still names the connection. Approving it
-and reading it with `run approval` are refused with `CONNECTION_CHANGED`.
-Deny it, and start the workflow again if the action is still needed. See
+and reading it with `run approval` are refused with `CONNECTION_CHANGED`, and
+the console offers no decision. It can only be denied: use `run decide`
+with `--run-id`, `--approval-id` and `--decision deny`, as above, or cancel
+the run. A denial by somebody who may deny is accepted, and the run ends as
+`blocked` with the reason `denied`. Start the workflow again if the action is
+still needed. See
 [When to write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Send a signal
