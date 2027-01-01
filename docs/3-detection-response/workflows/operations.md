@@ -252,7 +252,8 @@ an approval or a signal whose kind was not written down.
   not see.
 
 Beside a `waits_for` that is not empty, `waiting_since_ms` says when the
-oldest of the run's waits that still goes on began. It is absent when that
+oldest of the run's waits that still goes on began. A list sorted with
+`--order` is the exception; see below. It is absent when that
 cannot be told, for example when the waits could not be read in time. Then say
 that the run waits, not since when: `created_ms` and `started_ms` can be hours
 earlier.

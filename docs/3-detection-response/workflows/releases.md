@@ -704,8 +704,8 @@ a person has to do when that is not a review:
   minute.
 - It is absent when the platform can't tell, when another reason than a
   changed record blocks the release, and while a stop holds. Go by `lift` and
-  `reason` then. `remove_access_tag` is the exception: an access tag on the
-  workflow's record or its policy is no changed record.
+  `reason` then. `remove_access_tag` is the exception: it is there for an access
+  tag on the workflow's record or its policy.
 - A workflow that never had a release, because its policy was saved but the
   release could not be made, has it too, with the record in
   `stale_reference`.

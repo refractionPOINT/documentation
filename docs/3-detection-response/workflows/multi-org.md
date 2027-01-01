@@ -804,8 +804,9 @@ connections to outside services
 [can't sign in](operations.md#numbers). It also adds
 `day_counted_since_ms`, `starts_last_day` and `failures_last_day`, the same
 numbers as in [health](operations.md#numbers). Zero means that nothing started
-or failed. A row without them has `health_withheld`, is unknown, or was read
-without `--health`: show no number then. Without
+or failed. A row without them has `health_withheld`, has the state
+[`unknown`](#why-an-organization-is-unknown), or was read without `--health`:
+show no number then. Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
 `health_unsupported` means that the region cannot tell yet, so a missing last
 run does not mean that the workflow never ran. A row with `stop` is a workflow
