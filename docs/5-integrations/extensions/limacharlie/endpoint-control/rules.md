@@ -90,8 +90,10 @@ apps:
   - signer: 'C=US, S=California, L=San Francisco, O=Example Corp, CN=Example Corp'
 run: allow
 trusted_installer: true
+policies: [workstations]
 ```
 
+- Name the `policies` it is for. Without them, the rule also counts during a [lockdown](lockdown.md#what-keeps-running).
 - `trusted_installer` doesn't allow the updater itself. That is what `run: allow` is for in this rule.
 - It trusts a lot, so name the updater as narrowly as you can. `sha256` is refused, because the updater's own hash changes at its next update.
 - Blocks still win, and it changes nothing under `default: allow`.

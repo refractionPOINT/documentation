@@ -9,7 +9,10 @@ Endpoint Control replaces four record types with two:
 
 Sensors get their policies from the new records only. The extension, its price, the permissions, the sensor events, the alerts and their names stay the same. Your sensors need no update.
 
-If an organization has enabled old records and no new ones, its sensors keep the policy they have. They get no changes until you convert the records.
+If an organization has enabled old records and no new policy, its sensors keep the policy they have. They get no changes until you convert the records.
+
+!!! warning "Convert before you save a first new policy"
+    The first `endpoint_control_policy` record ends that, even a disabled one. From then on only the new records count, and every machine that they don't cover is [turned off](stopping.md) at its next sync. That includes a small test policy for a few machines, and the `lockdown` and `install-mode` policies. So convert all the old records first, with the steps below, and add new policies afterwards.
 
 ## Convert an organization
 
@@ -31,7 +34,7 @@ limacharlie extension request --name ext-app-control --action convert \
 | `renamed` | Records that got another name, because an old app record and an old network record had the same one. |
 | `standing_down` | The machines that still have a policy which no record covers any more. They will be [turned off](stopping.md). |
 
-**3. Solve what needs a person.** Change the old record so that the difference goes away, and do the dry run again. Or write that new record yourself.
+**3. Solve what needs a person.** Change the old record so that the difference goes away, and do the dry run again. Or correct the `yaml` and save all of its records yourself, instead of step 4. Save the rules first, and then the policies right after each other, because a machine that syncs while its policy is still missing is turned off.
 
 **4. Write the records:**
 

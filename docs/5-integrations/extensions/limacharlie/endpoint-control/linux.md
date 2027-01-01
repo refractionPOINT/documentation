@@ -70,7 +70,10 @@ apps:
   - path: /usr/bin/apt-get
   - path: /usr/bin/dpkg
 trusted_installer: true
+policies: [linux-servers]
 ```
+
+Put the names of your normal Linux policies in `policies`, and leave out `lockdown`. Without `policies`, the rule also counts during a [lockdown](lockdown.md#what-keeps-running), and whatever the package manager starts or wrote could run then.
 
 ```bash
 limacharlie endpoint-control rule set --key apt-dpkg --input-file apt-dpkg.yaml --enabled

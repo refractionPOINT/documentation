@@ -83,7 +83,7 @@ Endpoint Control only turns a machine off when your records prove that no policy
 - **The records can't be read**, for example because of an outage.
 - **A policy or rule in that area is invalid, or can't be read** by the extension. An organization error names it.
 - **A Lookup can't be read.**
-- The organization only has records of the [old types](moving.md).
+- **The organization has enabled records of the [old types](moving.md) and no new policy.** The first new policy ends this, for all its machines.
 
 A bad record also stops updates. A bad rule holds back the policies it names, or all of them if it names none. A bad policy holds back its areas for the whole organization, because nobody can tell which machines it is for. Sensors keep what they have until you fix or disable the record. So look at the organization errors when a change doesn't arrive:
 
