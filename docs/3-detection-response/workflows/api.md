@@ -256,6 +256,7 @@ After a failed rollback, `err.release_sha256` is the release it had chosen.
 | `list_reviews()` | One page of releases that wait for a review |
 | `preview_revocation(selector=..., value=...)`, `list_revocations()` | [What a revocation would stop](governance.md#revocation), and one page of those in force |
 | `list_record_uses(selector=..., value=...)` | [Which releases use a connection or a table](governance.md#stop-a-connection) |
+| `get_item_labels(run_id=..., job_ids=[...])` | [The keys of map items](operations.md#find-one-job), for up to 100 jobs |
 | `list_replays()` | One page of the [replays you created](testing.md#replay-recorded-observations) |
 | `fleet_pages(workflow=..., package_sha256=...)` | [Fleet status](multi-org.md#check-the-fleet) |
 | `usage_by_source(period, workflow=None)` | A month's usage with every source organization |

@@ -202,6 +202,10 @@ To see the list again, also after the lift:
 limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
 ```
 
+When a stop of the same target held already (`already_stopped`), the second
+stop made none. Its `left_behind`, and `fleet stop-changes` with its
+`stop_id`, are those of the stop that held.
+
 `items` has the hosts that stay isolated first, over all organizations, then
 every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
@@ -389,7 +393,7 @@ A deleted record has no list, because its GUID leads to no record. A workflow wh
 from you counts in the totals and is not listed, and no `via_child` names it
 either. So a release that uses the record only through such a child is in
 the totals alone, and one that uses the record itself says nothing of such a
-child made from an earlier version. A page can be short, even empty, and
+child that can't use it any more. A page can be short, even empty, and
 still have a `cursor`. `incomplete: true` says that the organization has more
 than one list reads, so the totals are lower bounds.
 
@@ -398,19 +402,26 @@ For a connection, `last_check` is what the last
 and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
 check. With `checked: form_only`, nobody asked the service whether it takes
 the credential. `last_check` is absent when nobody checked the connection in
-the last 30 days or since its record changed, and when the Secret of that
-check is gone.
+the last 30 days or since its record changed, and when what was checked can't
+be used any more for one of the reasons below.
 
-A release with `earlier_version: true` was made before the connection's
-`host`, `kind`, `header` or `secret` last changed, or from a deleted record of
-the same name, or its Secret was deleted since, also when a new one of that
-name exists. A new value in the same Secret, or a disabled Secret, doesn't
-make another version. It cannot use the connection any more: each of its open runs
-ends `blocked` with `authorization_revoked` at its next call through it. A
-release that pins a child made from an earlier version is marked too, with
-the child in `via_child`. To let such a workflow use the connection again,
-save its policy again, which makes a new release. Before you change a
-connection's record, look at `active_runs`: those runs end there.
+A release with `unusable_because` cannot use the connection any more: each of
+its open runs ends `blocked` with `authorization_revoked` at its next call
+through it. When several reasons hold, the first of this table is given:
+
+| `unusable_because` | Why |
+| --- | --- |
+| `secret_gone` | The Secret that the connection names is missing, turned off or expired, has an `acl:` or `segment:` tag, or was deleted and made again since. It doesn't say which. |
+| `recreated` | The record was deleted and made again under the same name. A release keeps the name of a connection, so it is listed for the new record. |
+| `changed` | The release was made from an earlier version of the record, such as another `host`, `header` or Secret. |
+
+A new value in the same Secret changes nothing. A connection record that is
+itself turned off gets no `unusable_because`: turning it on again makes every
+release work as before. A release that can use the connection, and pins a
+child that can't, has it too, with the child in `via_child`. To let such a
+workflow use the connection again, save its policy again, which makes a new
+release. Before you change a connection's record, look at `active_runs`:
+those runs end there.
 
 A table works the same way: list the uses of its `workflow_table` record with
 `--selector table` and the GUID of the record. No revocation names a table
