@@ -553,7 +553,7 @@ These options choose which records are sent:
 
 `sample_rate` counts records before any filter is applied. With `sample_rate: "10"` and an `event_white_list` for `DNS_REQUEST`, LimaCharlie takes one record in 10 of the whole stream, then sends those that are `DNS_REQUEST` events.
 
-These options change the format of the records:
+These options change the format of the records. Turn one on with `true` or `1`:
 
 | Option | Applies to | What it does |
 |--------|------------|--------------|
@@ -590,7 +590,7 @@ is_flat: "true"
 |-------------|------------|
 | Tines, Torq | `is_flat`, `is_prefix_data` and [`is_delete_on_failure`](delivery.md#after-a-failure) are not accepted |
 | Datadog | `is_delete_on_failure` is not accepted |
-| Slack | `is_flat` is not accepted. The other format options and `custom_transform` have no effect: use `message` and `attachment_text` |
+| Slack | `is_flat` is not accepted. The other format options only change what a [`custom_transform`](destinations/slack.md#custom-transforms) works on |
 | Microsoft Teams, Telegram | `is_flat` is not accepted. The other format options have no effect when `message` is set |
 | SMTP | The format options have no effect when `is_readable` or `template` is set |
 

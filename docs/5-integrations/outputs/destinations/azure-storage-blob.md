@@ -5,6 +5,7 @@ Output events and detections to a Blob Container in Azure Storage Blobs.
 - `secret_key`: the secret access key for the Blob Container.
 - `blob_container`: the name of the Blob Container to upload to.
 - `account_name`: the account name used to authenticate in Azure.
+- `dir`: (optional) the folder in the container to write the files to, for example `limacharlie/events`.
 - `endpoint_url`: (optional) a custom endpoint URL. Defaults to `https://<account_name>.blob.core.windows.net/`.
 - `sec_per_file`: the number of seconds after which a file is cut and uploaded (default 120, maximum 3600).
 - `is_compression`: if set to "true", data will be gzipped before upload.
