@@ -66,7 +66,7 @@ The walkthrough's [cost guardrails part](../mssp-walkthrough.md#part-16-cost-gua
 Silence is the failure you do not see. Alert on it:
 
 - **Sensors and devices that stop sending.** A per-device syslog sensor stays online as long as the adapter runs. Use [Alerting on sensors that stop sending data](../../2-sensors-deployment/troubleshooting/non-responding-sensors.md).
-- **Cloud adapters that fail.** They report `cloud_adapter_error` events. After 24 hours of continuous failure LimaCharlie disables the adapter, unless its configuration was edited in the meantime, and sends `cloud_adapter_disabled` when it does. A D&R rule on the `deployment` target can alert on both. See [A Cloud Adapter keeps failing or was disabled](../../8-reference/faq/adapter-troubleshooting.md#a-cloud-adapter-keeps-failing-or-was-disabled).
+- **Cloud adapters that fail.** They report `cloud_adapter_error` events. After 24 hours of continuous failure LimaCharlie disables the adapter and sends `cloud_adapter_disabled`. Editing the configuration starts a new 24 hours. A D&R rule on the `deployment` target can alert on both. See [A Cloud Adapter keeps failing or was disabled](../../8-reference/faq/adapter-troubleshooting.md#a-cloud-adapter-keeps-failing-or-was-disabled).
 - **Git Sync runs that fail.** See [Alerting on failures](../../5-integrations/extensions/limacharlie/git-sync.md#alerting-on-failures).
 - **Outputs that drop.** An output that gives up on a record is disabled until the next configuration refresh, or deleted if Delete on Failure is on. LimaCharlie sends `output_drop` summary events. They count the drops it observed, not every lost record. See [Output delivery](../../5-integrations/outputs/delivery.md).
 

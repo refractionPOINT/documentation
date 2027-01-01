@@ -42,7 +42,7 @@ hold it.
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. A workflow cannot use a Secret with an access tag (`acl:` or `segment:`). |
-| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
+| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case`, written out one by one. A workflow that [calls an extension](extensions.md#grant-the-calls) needs each action it calls here. |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
 | `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
 | `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |
@@ -205,7 +205,9 @@ limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --
 `items` has the hosts that stay isolated first, over all organizations, then
 every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
-shows it. `totals` and `orgs` count them. The list is one moment, that of its
+shows it, with `extension` and `action` for an `extension.request@1`. The
+text lines and the CSV column `operation` show those as `ext-name/action`.
+`totals` and `orgs` count them. The list is one moment, that of its
 first page. A page can be short or empty and still go on: read until a page
 has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
 refused: start again without `--cursor`. Counts that stopped early have

@@ -292,7 +292,7 @@ projection = ["/enabled", "/version"]
 max_calls = 1
 ```
 
-`effects` lists every operation a `w.intent` names, and `approvals` the step
+`effects` lists every operation a `w.effect` or `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
 duplicates. A field can be a whole list or object, such as `/items`.
@@ -329,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.38.0 or later.
+Workflows needs `limacharlie` 5.40.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.38.0' pytest
+pip install --upgrade 'limacharlie>=5.40.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -414,9 +414,10 @@ limacharlie workflow test --project demo
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
 - In the console, open **All workflows** and select **New workflow**. **Start
-  from a template** offers nine starters: `decision`, `activity`, `detection-triage`,
+  from a template** offers eleven starters: `decision`, `activity`, `detection-triage`,
   `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
-  `isolate-with-approval` and `check-indicator`. Each says what it does, and
+  `isolate-with-approval`, `check-indicator`, `servicenow-tickets` and
+  `halopsa-tickets`. Each says what it does, and
   what it needs besides its files, such as `allow_schedule` in the policy for
   `shift-digest`.
 - `isolate-with-approval` opens a case for a detection, asks a person, and
@@ -427,6 +428,11 @@ limacharlie workflow test --project demo
   address, through a connection whose credential the workflow never sees. No
   answer, a refused credential or an unexpected answer gives `unknown`, never
   `clean`. Point its connection at your own service.
+- `servicenow-tickets` and `halopsa-tickets` keep a [case](../../5-integrations/extensions/limacharlie/cases.md)
+  and its ticket together, in both directions, through the
+  [ServiceNow](../../5-integrations/extensions/third-party/servicenow.md) or
+  [HaloPSA](../../5-integrations/extensions/third-party/halopsa.md) extension.
+  See [Keep cases and tickets together](#keep-cases-and-tickets-together).
 - Each starter has its own tests, so you can change it and run
   `limacharlie workflow test`.
 - `lock` records exact dependency inputs and the installed compiler, runtime,
@@ -437,6 +443,52 @@ limacharlie workflow test --project demo
   under the span and a hint, for example
   `flow.py:12:9: error[await_required]: ...`. See
   [Compile diagnostics](language.md#compile-diagnostics).
+
+### Keep cases and tickets together
+
+`servicenow-tickets` and `halopsa-tickets` are one workflow each that keeps a
+case and its ticket in step, in both directions:
+
+- An open case that is at least as severe as `min_severity` gets a ticket.
+- The case's status, severity, summary and conclusion go to the ticket. Only
+  the ticket's status comes back to the case. Comments, people, attachments
+  and detections stay where they are.
+- One run at a time works on a case.
+
+Two behaviours to know:
+
+- When both sides changed, a side that is done wins over one that is open, so
+  both end up done. Otherwise the case wins.
+- A ticket that is done closes a case that nobody took, also when the ticket
+  is only resolved. Cases has no way from `new` to `resolved`.
+
+Nobody has tried either starter on a real ServiceNow or HaloPSA server yet.
+They follow the products' documentation. Start with a test ticket.
+
+What you set up:
+
+- The Cases extension and the product's extension, with its credentials.
+  `ext-servicenow` has a usual mapping of states and severities: set
+  `mirror_state_map` and `mirror_severity_map` only if yours differ.
+  `ext-halopsa` has none: set its `default_company`, `mirror_status_map` and
+  `mirror_priority_map`.
+- A Secret with an API key for the workflow, and a second Secret that the
+  product sends to prove who calls.
+- A table, a webhook adapter that the product calls, and two D&R rules: one
+  for case events and one for that adapter.
+- The profile, with `min_severity`, and for ServiceNow `table`, the table of
+  its tickets (`incident` when you leave it out). The starter sends its
+  `table` with every request, so the extension's `mirror_table` doesn't apply
+  to it: set `table` when your tickets are not in `incident`. The extension has one
+  `mirror_state_map` for all tables, so for a table whose states have other
+  numbers than those of `incident`, such as security incidents, set that map
+  to the states of your table.
+- The policy, which lets the workflow call the product's extension.
+- In the product, the call to the adapter.
+
+The `README.md` of each project has every step and record. Whoever starts
+from the template gets it. Don't also call `mirror_case` of the same
+extension from a D&R rule for these cases: both would write the same ticket.
 
 ## Dependencies
 
@@ -459,8 +511,9 @@ When it fails, those three files stay as they were.
     can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
     vendors install, but each call they make to a service fails. Call an
     outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
-    [connection](http.md#the-credential) that the policy grants. The
-    credential stays in the connection, out of your code. A step can't write
+    [connection](http.md#the-credential) that the policy grants, or
+    [call an extension](extensions.md). The
+    credential stays in the connection or a Secret, out of your code. A step can't write
     files either.
     [Python packages in a step](packages.md) lists which packages work, which
     can't reach a service, and which can't be used.

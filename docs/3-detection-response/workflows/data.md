@@ -17,6 +17,10 @@ response identifies the
 run, workflow, artifact, permitted fields and expiry. Inspect values only within
 that scope and lifetime.
 
+The values, evidence and replays of a [restricted
+run](operations.md#restricted-runs) are only for callers who hold its `acl:`
+scopes, whatever the policy lets people inspect.
+
 Inspection is decided from the run's approved settings together with current
 authority. Changing a policy later does not reconstruct past values or reopen an
 expired window. Do not infer availability from the current draft or policy.
@@ -180,6 +184,16 @@ Otherwise the response has `available: false` and a `reason`:
 `not_evaluated` when the step did not run or did not end with a value there. Each
 value is up to 64 KiB. A longer one is cut, and `input_truncated` or
 `output_truncated` is `true`.
+
+A step that ended `http_refused` or `extension_refused` has `response` in
+place of `output`: what the service or the extension said, in the form that a
+[handler gets it](failures.md#what-the-handler-gets) as `failure.get("response")`,
+with the same fields kept and left out. It is there for the step that ended
+the job, and for a step whose handler took over, for its last attempt. The
+rules of `output` hold for it too: the same permissions, window, audit and
+64 KiB (`response_truncated`). The console hides likely credentials in it as
+in `output`, and the CLI and API return the exact value. Such a step is not
+`not_evaluated`.
 
 `run io`, evidence, table records and read samples hold the exact values,
 with any credential a step handled. The console hides likely credentials

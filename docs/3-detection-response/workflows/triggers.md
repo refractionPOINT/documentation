@@ -80,7 +80,9 @@ limacharlie --oid "$OID" workflow queue list score-entity
 
 `--delay` takes `90`, `90s`, `15m`, `1h30m` or `2d`. `queue list` pages the
 queue: each entry has the source organization, key, depth, first event
-time, flush and pending flags, and the owner run.
+time, flush and pending flags, and the owner run. Entries of
+[restricted runs](operations.md#restricted-runs) are left out for callers
+outside their scope, and `withheld` counts them.
 
 These policy fields bound keyed starts. All are live controls.
 
@@ -320,7 +322,9 @@ both, take `workflow_trigger_refused` out of that rule's `events`.
 
 `limacharlie workflow validate --rules` finds many of these rules before they
 run: it warns with `field_may_be_missing` when a rule needs a field that an
-alert may not have.
+alert may not have, and with `field_not_live` when it reads a field, such as
+`ts`, that only a stored alert has. See
+[Check the policy and the rules offline](releases.md#check-the-policy-and-the-rules-offline).
 
 | Reason | Cause |
 | --- | --- |
@@ -343,6 +347,14 @@ Content of which a part couldn't be read for its scopes, or that has an `acl:`
 tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
 it. Every such start is refused with `acl_restricted`, which sends the event
 and the error-list line of the other [refused starts](#refused-starts). See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+
+Once started, the workflow reads with the API key of its `identity`. To read
+the sensor's events and detections, that key has to be a member of each
+scope: add its name as an `api_key` member of the
+[scope record](../../7-administration/access/resource-acls.md#scope-records).
+The run is then [restricted to the same scopes](operations.md#restricted-runs):
+others with `workflow.run.get` see that it ran, but not what it is about, and
+only members of the scopes can approve its actions.
 
 ### When a start can't begin at once
 
@@ -390,11 +402,10 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
-                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
-                    operation_key=alert["detect_id"])
     if w.branch("fresh", trigger["late_ms"] < 600000):
-        await w.effect("page_on_call", page, timeout_s=300)
+        await w.effect("page_on_call", "http.send@1", connection="pager", target=alert["host"],
+                       args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                       operation_key=alert["detect_id"], timeout_s=300)
     return {"paged": trigger["late_ms"] < 600000}
 ```
 

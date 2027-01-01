@@ -299,6 +299,18 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
   A template such as `"{{ .detect_id }}"` always gives a text. The value of
   `{$path: priority}` is known only when an event comes, so it is not
   compared.
+- They warn with `field_not_live` when `inputs`, `key`, `delay` or `flush`
+  read a field at the top that a live alert or event doesn't have. `ts` is
+  the usual one: storing adds it, so a rule that you try on stored alerts
+  passes and live starts nothing. Use `gen_time` or `routing/event_time`.
+- They warn with `rule_refused` when the service would refuse the rule on
+  save because it doesn't name its events. A rule without a `target`, or with
+  `target: edr`, needs `event` or `events` at the top of `detect`, such as
+  `event: json` for the events of a webhook adapter. It may also start with
+  `op: is tagged` or `path: routing/investigation_id`, alone or as the first
+  of the `rules` of an `and` or an `or`. The service checks the whole rule
+  when you save it, so a rule without a warning can still be refused.
+- With `--strict`, `field_not_live` and `rule_refused` are errors.
 - `validate` warns about code of your activities that a sandbox stops
   (`sandbox_limit`), with the file and the line: a call that opens a
   connection, such as `requests.get`, one that starts a thread or a process,
@@ -391,7 +403,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
-| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name is a [credential's](http.md#fields-that-hold-credentials), such as `token` or `client_secret`, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. Return the value under another name if it isn't a credential, or remove the field. |

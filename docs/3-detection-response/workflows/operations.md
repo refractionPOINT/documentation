@@ -67,7 +67,9 @@ request. No run is in this list and in that of `--state failed_any`. With
 that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
 depth. An approval of a child run has `run_id`: read and decide it with that
-ID. `more_approvals: true` says that the run waits for more than the list
+ID. An approval of an `extension.request@1` has `extension` and `action`, what
+it would call, and the CLI prints it as `ext-name/action`, also in `run get`
+and `run approval`. `more_approvals: true` says that the run waits for more than the list
 holds. These fields are absent when they are not known. Absent never means
 zero or no.
 
@@ -361,6 +363,95 @@ jq .at job.json > at.json
 `at` holds the step ID, the branch or item path and the attempt. Several jobs
 can have the same step ID, so compare the path too.
 
+## Restricted runs
+
+An [`acl:` tag](../../7-administration/access/resource-acls.md) keeps the
+events and detections of a sensor to the members of a scope. A run that got
+such content keeps it to them too. `acl_scopes` in `run get` and `run list`
+lists the scopes of a run, each with its organization in `source_oid`. Only
+callers who hold all of them see what the run holds.
+
+### Which scopes a run has
+
+| What the run gets | Scopes |
+| --- | --- |
+| A start by a D&R rule, or an event that waited under its key | The `acl:` tags of what the rule matched |
+| `detection.get@1`, `event.around@2` | The `acl:` tags that the sensor has at that time |
+| `sensor.get@2` | The `acl:` tags in the answer |
+| `search.query@2`, `lookup.get@1`, `cases.get@1`, `cases.notes@1`, `cases.list@1`, `cases.find_by_entity@1`, `mail.message@2`, `mail.message@3`, `mail.action@1`, `mail.copies@1`, `mail.copies_action@1`, `entity.resolve@2`, `entity.get@1` and `entity.activity@1` | **Every scope that the workflow's `identity` holds** |
+| Its parent run | Those of the parent when the child begins. What a child gets counts at once for every run above it. |
+| Inputs of a manual or API start, a signed webhook or a schedule | None: whoever sends them decides what is in them |
+| Names, counts and states, such as `sensor.list@2`, `sensor.count@1`, `adapter.list@1` or `ip.locate@1` | None |
+| `http.get@1`, `http.query@1`, `okta.user@1`, `jira.inspect@1` and `ai.ask@1` | None |
+
+A search or a case does not say which sensors its content came from. That is
+why such a read counts as content of every scope that the key holds. The same
+goes for a detection without a sensor, and for tags that cannot be read. When
+the key's scopes cannot be read, the step waits as for a busy destination and
+tries again.
+
+!!! tip "Give the workflow's key only the scopes it needs"
+    With one key in every scope, each run that searches or reads a case is
+    restricted by all of them, and only people who hold all of them can read
+    it or approve its actions. Use a key of its own for each workflow, and
+    make it a member of only the scopes whose content the workflow reads.
+
+- Scopes are added while a run works, and never removed. A run stays
+  restricted after the tag is gone.
+- A scope in [warn-only mode](../../7-administration/access/resource-acls.md#warn-only-mode)
+  restricts no run. A run that began or read before its scope was enforced
+  stays open to all.
+- What a workflow writes to a [table](data.md#shared-tables), a case or a
+  message has no scope. Everybody who can read the table, the case or the
+  message sees it, so do not copy restricted content there.
+
+### What others see
+
+Somebody outside the scope still needs to know that the run exists. With
+`workflow.run.get`, they see its ID, workflow, release, state, D&R rule, kind
+of trigger, times, parent run and the ID of the step that failed. They do not
+see its key, what it is about, who started it, or why it failed.
+`content_withheld` says why:
+
+| `content_withheld` | Meaning |
+| --- | --- |
+| `not_in_scope` | You do not hold all of the run's `acl_scopes` |
+| `scopes_unread` | Your scopes could not be read just now. Try again. |
+
+| Somebody outside the scope | Result |
+| --- | --- |
+| Reads the run's jobs, events, changes, graph, step values, evidence or replays | Refused with `ACL_CONTENT_RESTRICTED`. The `message` names the scopes. |
+| Approves, denies, answers, signals or settles an outcome | Refused with `ACL_CONTENT_RESTRICTED`. An approval that no member of the scope decides runs out. |
+| Answers by [reference](requests.md#answer-from-another-system) | `NO_SUCH_WAIT`, as for a reference that nothing waits for |
+| Searches with `--find` | The run is not in the answer. A page can be short or empty and still have a `cursor`, which shows that more runs match. |
+| Lists the queue | The run's entries are left out, and `withheld` says how many of that page. `queued` and `pending_keys` count them. |
+| Cancels or stops the run, or uses an [emergency stop](governance.md#emergency-stop) | Works as for every run |
+
+When the caller's scopes cannot be read, these are refused with
+`unavailable` and `ENGINE_UNAVAILABLE` instead: try again.
+
+Health events and messages about approvals go to people whom Workflows does
+not know, so they say less for everybody. The events have no `key`, `subject`
+or failure `reason` of a restricted run, and no `effect_id` for a step in a
+`w.map`. The messages do not say which action waits. `fleet attention` and
+`fleet stop-changes` do not say what a restricted run is about, also to a
+member of the scope. Open the run to see it.
+
+Somebody who may start the workflow and guesses the `key` of a restricted run
+can learn that such a run exists. Do not use a secret as a `key`.
+
+### Who holds a scope
+
+The members in the [scope record](../../7-administration/access/resource-acls.md#scope-records)
+do, and callers with `access.global`. A change of the members usually counts
+at once, and always within 6 minutes. Until then, somebody who was removed may
+still read restricted runs.
+
+In a [home organization](multi-org.md#send-detections-to-a-home-organization),
+a run has the scopes of the tenant that the detection came from, and
+`source_oid` names that tenant. A user who reads it needs `workflow.run.get` in
+the home organization and the scope in the tenant.
+
 ## See what a run changed
 
 ```bash
@@ -379,7 +470,11 @@ oldest first. A write that went out again after a lost reply is still one item.
 
 `target_label` is what the write acts on, as the approval showed it, and
 `target_sensor` the sensor. Without `workflow.approve`, a change has
-`targets_withheld: true` instead. `ai_asks` names the
+`targets_withheld: true` instead. A change of an `extension.request@1` has
+`extension` and `action`, what it called. The author wrote both into the
+workflow, so they are no target and stay there with `targets_withheld`. The
+table output shows them as `ext-name/action` in the column `operation`; in
+JSON, `operation` stays `extension.request@1`. `ai_asks` names the
 [AI questions](requests.md#ask-an-ai-agent) whose answer the change may depend
 on. `counts` are those of the whole run, the same on every page. Counting
 stops after 10,000 rows of writes, where the promise to undo a write is a row
@@ -522,17 +617,17 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
-| `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
+| `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page and `run io` show what the service said, when the policy allows [step values](data.md#step-values). Fix the request or the account, and start again |
 | `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
-| `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
+| `capacity_busy` | The organization's or the host's [call limit](http.md#limits), or that of [extension calls](extensions.md#limits), stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
 | `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
 | `restored` | The region was restored from a backup, and the action may have gone out before that. It is held. | [Send it or drop it](#after-a-restore) after you checked the target |
 | `restored_unclear` | A held action was dropped, nobody decided in time, its run ended first, or it was sent again and that had no effect. Nobody knows whether the first one happened. | Check the target. Start a new run if the action is still needed. |
 | `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused without a reason (`conflict`) | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
-| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
+| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the action in the code: the `w.effect`, or the `w.intent` it sends |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
 
 ### Permissions and policy
@@ -572,8 +667,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 A job in `needs_resolution` can also show what was recorded last:
 `late_receipt` (a late reply is saved, use `lookup`), `answer_needed` (a
-person found the action applied in the run that sent it, and this step reads
-a field of its answer that nobody entered: [enter it here](#settle-it-as-applied-or-not-applied))
+person found the action applied in the run that sent it, and this step
+requires a field of its answer that nobody entered: [enter it here](#settle-it-as-applied-or-not-applied))
 or `reservation_released` (a person released the
 [hold](#release-a-hold-for-future-changes)). Older jobs can show
 `operator_finding`, a finding that did not move the run. Answer them again.
@@ -640,9 +735,14 @@ needs a resolution if there is one, then a cancelled one, then one that is
 still going. A step whose jobs all completed has no `reason`, even if one was
 retried or recovered.
 
-`run io` returns a step's input and output, when the policy allows it; see
-[Step values](data.md#step-values). With `--step-id`, it reads another step of
-the same job. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
+`run io` returns a step's input and output, when the policy allows it, and
+for a step that ended `http_refused` or `extension_refused` what the service
+or the extension said (`response`, and `response_truncated`); see
+[Step values](data.md#step-values). A step never has both `output` and
+`response`. With `--step-id`, it reads another step of the same job: name the
+refused step when the job went on after it, to a handler or to the `raise`
+that ends one. `run get` of a run that failed with `http_refused` or
+`extension_refused` prints that `run io` command under the cause. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
 
 ## Health
 
@@ -920,12 +1020,12 @@ receive them. Each event has the type `workflow_<kind>`:
 
 | Event | When |
 | --- | --- |
-| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`, unless [a person denied it](#a-run-that-a-person-denied). At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
-| `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
+| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`, unless [a person denied it](#a-run-that-a-person-denied). At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. For a [restricted run](#restricted-runs) it has no `subject`, `reason` or `detail_code`. |
+| `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. For a step in a `w.map` of a [restricted run](#restricted-runs) it has no `effect_id` or `obligation_id`, and the path in `at` is empty. |
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
-| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
@@ -1028,7 +1128,9 @@ respond:
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
-`workflow_trigger_refused` can come several times a minute for the same rule.
+For a [restricted run](#restricted-runs), `workflow_run_failed` has no
+`reason` or `subject`, and `workflow_run_unclear` has no `effect_id` for a
+step in a `w.map`. `workflow_trigger_refused` can come several times a minute for the same rule.
 To get fewer detections for it, take it out of this rule's `events` and use
 the rule with `suppression` in [refused starts](triggers.md#refused-starts).
 
@@ -1164,17 +1266,32 @@ binds, and the `hostname` the sensor had when the approval was asked for. A
 sensor chooses its own name and two can share one, so check the ID.
 `hostname` is absent when it could not be read.
 
-With the CLI, [save the job](#find-one-job) whose state is `approval`, read
-the approval and decide:
+With the CLI, read the approval first. `run approval` shows what would be
+sent, such as the extension, the action and the data of an
+`extension.request@1` or the host of an `http.send@1`, and prints the whole
+command that decides it. Run that command:
 
 ```bash
-limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" \
-  --approval-id "$(jq -r .approval_id job.json)"
-limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
-  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --decision approve --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" --approval-id "$APPROVAL_ID"
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --intent-sha256 "$INTENT_SHA256" --decision approve
+```
+
+- `--intent-sha256` says which action you looked at. Approving needs it: without
+  it, `run decide` sends nothing and prints the `run approval` command to run
+  first. A decision about another action than this one is refused.
+- `run decide` reads the job, its place in the run and its revision from the
+  run, which needs `workflow.run.get`.
+- `run list --waits-for approval` and the [job](#find-one-job) whose state is
+  `approval` give the `approval_id`.
+- Before it sends, `run decide` prints the request with its idempotency key.
+  To send the same decision again, give that with `--file`.
+
+Denying sends nothing out, so it needs only the run and the approval:
+
+```bash
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --decision deny
 ```
 
 A job in the state `approval` has `approval_expires_at_ms`. For someone who
@@ -1188,10 +1305,9 @@ list mean that no step failed. Steps of a `map` around the approval, and of a
 parent run, are not covered. The console shows these steps on the approval,
 and says for each one whether the action uses it.
 
-A `conflict` means that the job changed: read it again. A denial takes effect
-with an old `--expected-revision` too, so a busy run cannot hold it up. It still
-has to name the approval and the action. Use one
-idempotency key per decision, and the same key when you repeat it.
+A `conflict` means that the job changed: run `run approval` again. A denial
+takes effect when the job changed too, so a busy run cannot hold it up. Use
+one idempotency key per decision, and the same key when you repeat it.
 
 When the approval no longer waits, `run approval` is refused with `denied` and
 a reason:
@@ -1223,11 +1339,8 @@ Say why you deny with `--note`, one line of plain text of 1 to 512
 characters:
 
 ```bash
-limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
-  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --decision deny --note "Not during the change freeze" --idempotency-key "$DENY_KEY"
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --decision deny --note "Not during the change freeze"
 ```
 
 - `run events` shows it as `decision_note` beside `decided_by`, and so does
@@ -1327,8 +1440,8 @@ created it again, took the operation out of it, or lowered a limit. Then:
 - The request can no longer be read. The console says so and offers no
   decision, and `run approval` is refused with the reason `POLICY_CHANGED`
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
-  save [the job](#find-one-job), and use `run decide` as above with
-  `--decision deny`. Or cancel the run.
+  `run decide` with `--run-id`, `--approval-id` and `--decision deny`, as
+  above. Or cancel the run.
 
 ## Send a signal
 
@@ -1467,13 +1580,56 @@ This works for every deployed workflow, without a new build.
 
 When the flow reads fields of the action's answer later, enter them.
 `limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state needs_resolution`
-shows them. The job's `answer_fields` lists them, with `pointer`, `required` and a JSON
-`schema`. An empty list means `applied` needs no answer. Both sides of a
-branch count. A field the flow reads with `.get()` is not required. A flow
-that passes the whole answer on, reads more than 32 fields, or reads it in
-ways that can each pick another part (one value from more than 64 places of
-the answer, or more than 4,096 member names in one step), needs all of it, with the pointer `""`. Give the answer with `--answer`, or
-in a file with `--answer-file`:
+shows them. The job's `answer_fields` lists them, with `pointer`, `required`,
+`some_paths` and a JSON `schema`. An empty list means `applied` needs no
+answer. Nobody has to make up a value that the action didn't give them:
+
+| Field | The flow reads it | An answer without it |
+| --- | --- | --- |
+| `required` | without a default, on every path from here to an end of the flow | is refused |
+| `some_paths` | without a default, and at least one path to an end does not | is taken, and `answer_missing` in the answer of `run reconcile` names the field |
+| neither | only with a default (`.get()`) | is taken: the flow uses its default |
+
+Workflows looks at the plan, not at the way the run will take. A path goes
+along the plan from the step's success to an end of the flow, or of the
+`w.map` or `w.group` that the step is in. Both sides of a branch count, and so
+do the ways to a handler (`except Failed`, a denial, a timeout). An end by
+`raise` reads no return value. The right side of an `and` or `or` is read on
+some paths only.
+
+The table output of `run jobs` lists the fields under "To enter with run
+reconcile", each with one of these texts:
+
+```text
+/json/id (required)
+/json/url (only some paths read it; without it a run that takes such a path fails there)
+/json/note (optional: the flow has a default for it)
+```
+
+`answer_missing` lists, sorted and at most 32, what the answer lacks of what
+some paths read. When the run later takes a path that reads one, that step
+fails as it would with an answer of the service that lacks the field:
+`invalid_input`, and `detail` names it. A run that ends with the settlement
+has no `answer_missing`, because nothing reads the answer. When the answer
+lacks such a field, `run reconcile` also says so in a line, such as
+`The answer lacks /json/url. Only some paths of the flow read that: a run that takes such a path can fail there (invalid_input).`
+An empty path in `answer_missing` stands for the answer as a whole. There is
+no field to name, so that line starts `The answer lacks a value.`
+
+The refusal message and `answer_missing` name a place as the flow reads it,
+also inside a member without a schema of its own, such as `json` of
+`http.send@1` or `data` of `extension.request@1`: `/data/id`. For an item of
+a list, `answer_fields` lists the whole list: `/data/items` for
+`/data/items/0/id`. The list is named when it wasn't entered, and the item
+when the list is there without it. A place that the flow takes as a whole on
+some paths is named even when only part of it was entered, and the step that
+takes it then gets that part.
+
+A flow that passes the whole answer on needs all of it, with the pointer `""`.
+So does one that reads more than 32 fields, or reads it in ways that can each
+pick another part (one value from more than 64 places of the answer, or more
+than 4,096 member names in one step). Give the answer with `--answer`, or in
+a file with `--answer-file`:
 
 ```bash
 limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --outcome applied \
@@ -1509,7 +1665,7 @@ run has `findings`, with `count` and `contradicted`.
   gets an event at the step.
 - An action that another run sent under the same operation key is settled
   in that run, and the refusal names it. The runs that wait for it then go
-  on by themselves. A run that reads a field nobody entered waits with
+  on by themselves. A run that requires a field nobody entered waits with
   `answer_needed`: enter what is missing there, and what is known already
   stays. It waits until the deadline of its run or its map. Then, or when it
   is cancelled, it ends by itself, and the action counts as applied.
@@ -1658,7 +1814,10 @@ nothing of it is held, although its last action may have gone out. It has
 ### Decide what to send
 
 `workflow held list` shows the held actions. Those that would reconnect an
-isolated host come first: the host stays isolated until you decide.
+isolated host come first: the host stays isolated until you decide. A held
+`extension.request@1` has `extension` and `action`, as in
+[`run changes`](#see-what-a-run-changed), and `held list`, `held send` and
+`held drop` show it as `ext-name/action`.
 
 ```bash
 limacharlie --oid "$OID" workflow held list

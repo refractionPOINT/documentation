@@ -46,7 +46,9 @@ The value is generally the Event Type except for Detections where it is the `cat
 
 ### Retrieveing Schema Definition
 
-Retrieving a specific schema definition can be done by doing a `GET` on `api.limacharlie.io/v1/orgs/YOUR-OID/schema/EVENT-TYPE`, where the `EVENT-TYPE` is one of the exact keys returned by the listing API above.
+Retrieving a specific schema definition can be done by doing a `GET` on `api.limacharlie.io/v1/orgs/YOUR-OID/schema?name=EVENT-TYPE`, where the `EVENT-TYPE` is one of the exact keys returned by the listing API above. URL-encode the value of `name`.
+
+A prefix returns every schema under it: `name=evt:` returns a `schemas` object that maps each schema name to its elements. The older form of the path, `/schema/EVENT-TYPE`, still works.
 
 The returned data looks like:
 

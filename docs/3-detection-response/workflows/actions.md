@@ -40,6 +40,7 @@ such as `cases.create@2`. The [catalog](connectors.md) lists them. To use one:
     | `cases.note@2` | `ext-cases/add_case_note` |
     | `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
     | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
+    | `extension.request@1`, `extension.read@1` | Each action that the workflow calls; see [Call an extension](extensions.md) |
 
     Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
     so is the start of a run under a policy that lacks it.
@@ -64,13 +65,33 @@ organization, answers `found: false` and does not fail. There is one exception:
 `lookup.get@1` fails when the Lookup itself is not there, so a check against a
 list never passes because the list is gone.
 
-A write takes two or three steps:
+A write that no person approves is one call. `w.effect` names the step, the
+operation, the connection, the target, the arguments and the business key,
+checks the permissions and limits, and sends the change:
+
+```python
+opened = await w.effect(
+    "open_case",
+    "cases.create@2",
+    connection="cases",
+    target=alert["host"],
+    args={"severity": "high", "summary": words["summary"]},
+    operation_key=words["case_key"],
+    timeout_s=30,
+)
+```
+
+A write that a person approves takes three steps, because the person reads the
+change before it is sent:
 
 1. `w.intent` describes the change: the operation, the target, the arguments
    and the business key. It sends nothing.
-2. `w.approval` asks a person, when the operation needs it. The approval is
-   valid for this change only.
+2. `w.approval` asks a person. The approval is valid for this change only.
 3. `w.effect` checks the permissions and limits again, then sends the change.
+
+The build refuses the one call for an operation, or arguments, that need an
+approval. See [Change something outside](language.md#change-something-outside)
+for the other uses of `w.intent`.
 
 These operations always need an approval: `cases.merge@2`, `jira.sync@1`,
 `mail.quarantine@2`, `mail.quarantine_copies@2`, `okta.suspend@1`,
@@ -132,6 +153,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `not_one_group` | `mail.quarantine_copies@2`: the listed messages are not copies of one email. Nothing was quarantined. |
 | `too_many_copies` | `mail.quarantine_copies@2`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
 | `agent_not_found`, `agent_disabled`, `agent_changed`, and those that start with `ai_` | `ai.ask@1`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
+| `extension_refused` and those that start with `extension_` | `extension.request@1`, `extension.read@1`; see [Call an extension](extensions.md#when-a-call-is-refused) |
 
 In a `map` with `mode="settled"`, the item carries the reason, so the code can
 read again or skip that item: `{"state": "failed", "reason": "case_changed"}`.
@@ -330,6 +352,8 @@ operation, and the error lists the codes it takes.
 | `entity.get@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
 | `entity.resolve@2` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `invalid_request`, `time_needs_permission`, `too_many_candidates` |
 | `event.around@2` | `access_denied` |
+| `extension.read@1` | `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_not_read_only`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request` |
+| `extension.request@1` | `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
@@ -352,19 +376,42 @@ operation, and the error lists the codes it takes.
 
 ## Business keys and receipts
 
-The `operation_key` of an intent stops the same change from being sent twice.
+The `operation_key` of an action stops the same change from being sent twice.
 Build it from the event you handle, such as the detection ID. An event that a
 sensor or adapter sends again can make a new detection, so where that matters use
 the event's own content; see [What can start twice](triggers.md#what-can-start-twice).
-With a run ID, a
-second run for the same event writes again. Use one only when each run should
-make its own change, such as its own message.
+
+A `w.effect` without `operation_key` acts once per run: its key is the run's
+ID, `w.run_id`. So a workflow started twice for the same alert acts twice.
+Leave the key out only when each run should make its own change, such as its
+own message. For once per alert, write the alert's ID as the key.
+
+The build refuses a left-out key with `shared_key` where the run could use it
+for two actions:
+
+- The step runs for each item of a `w.map`.
+- Its function is started from more than one place.
+- Another step of the same operation has no key either, or has
+  `operation_key=w.run_id`. This counts also when only one of the two can run,
+  on two sides of a branch.
+
+The build sees `w.run_id` only where it is written as the key. A run ID that
+reaches the step through the inputs of a function or a `w.value` is not seen,
+and the second action then ends with `operation_conflict`.
+
+All `http.send@1` calls of one workflow share one set of keys, also when they
+go to different services. So the same key for two services, such as the
+alert's ID, is a conflict. Add a word for the service to each key, such as
+`ticket/` and the alert's ID. A flow cannot join text, so let an activity make
+the key.
 
 A key belongs to the organization, the account that the connection acts as,
 and the operation, not to one workflow. Two workflows that send the same operation
 through the same account with the same key share it, also under other
-connection names. An `http.send@1` key is the exception: it belongs to one
-workflow.
+connection names. Keys of `http.send@1` and `extension.request@1` are the
+exceptions: they belong to one workflow. An `extension.request@1` key also
+counts for one action of one extension only; see
+[Call an extension](extensions.md#business-keys).
 
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with
@@ -549,7 +596,7 @@ level still gets looked at. This example gives `informational` the severity
 
 `adapter.disable@3` and `adapter.enable@3` change the enabled setting of one
 cloud adapter in the bound organization through `lc@1`. Use the exact record
-name as both the intent target and its `name` argument. Read the adapter
+name as both the action's `target` and its `name` argument. Read the adapter
 with `adapter.get@1` first, and pass its `version` as `expected_version`: see
 [When what was approved changed](#when-what-was-approved-changed). Each deliberate action
 has its own operation key. The identity needs `cloudsensor.get.mtd` and
@@ -599,9 +646,9 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, event):
-    plan = w.intent("restart", "adapter.restart@1", connection="lc", target=event["adapter"],
-                    args={"name": event["adapter"]}, operation_key=event["detect_id"])
-    done = await w.effect("do_restart", plan, timeout_s=600)
+    done = await w.effect("restart", "adapter.restart@1", connection="lc", target=event["adapter"],
+                          args={"name": event["adapter"]}, operation_key=event["detect_id"],
+                          timeout_s=600)
     return done
 ```
 
@@ -717,7 +764,7 @@ after the restore.
 ### Isolate and tag a sensor
 
 `sensor.isolate@1`, `sensor.rejoin@1` and `sensor.tag@1` take the sensor's
-`sid`, and the intent's `target` must be the same `sid`. They need
+`sid`, and the action's `target` must be the same `sid`. They need
 `sensor.get` and `sensor.task`, and `sensor.tag@1` needs `sensor.tag` instead
 of `sensor.task`.
 
@@ -883,6 +930,11 @@ the answer is:
   as the account, and `logged_on` when it saw somebody log on. The second one needs
   `USER_LOGIN` or `SSH_LOGIN` events, so take both.
 - `logons_status` is `ok`, `incomplete` or `no_permission`.
+- `account` says whose account it is: `person` or `service`, as the directory or
+  the cloud has it. A service that signs in with an ordinary user account counts
+  as `person`. `account` is missing for a machine, and when no source says.
+  Ask the person only on `person`, and when `account` is missing, let somebody
+  look at it.
 - `directory` has the MFA state (`on`, `off` or `unknown`), the admin roles, the job
   title and the manager. It is missing when the directory could not be read, and
   empty when it has no record.
@@ -944,7 +996,7 @@ that step's data to the United States. See
 [Where data runs](index.md#where-data-runs).
 
 The case operations use `cases@1`. Writes name the case with `case_number`, and
-the intent's `target` must be that same number.
+the action's `target` must be that same number.
 
 - `cases.get@1` reads a case: `status`, `severity`, `classification`,
   `assignees`, `summary`, `conclusion`, `tags`, `detections_count` and
@@ -1036,11 +1088,10 @@ This flow resolves a case only when it exists:
 ```python
 case = await w.read("case", "case", args={"case_number": event["case_number"]}, timeout_s=10)
 if w.branch("found", case["found"]):
-    close = w.intent("close", "cases.update@2", connection="cases", target=event["case_number"],
-                     args={"case_number": event["case_number"], "status": "resolved",
-                           "expected_last_updated_at": case.get("last_updated_at", "")},
-                     operation_key=event["detect_id"])
-    await w.effect("resolve", close, timeout_s=60)
+    await w.effect("resolve", "cases.update@2", connection="cases", target=event["case_number"],
+                   args={"case_number": event["case_number"], "status": "resolved",
+                         "expected_last_updated_at": case.get("last_updated_at", "")},
+                   operation_key=event["detect_id"], timeout_s=60)
 return {"found": case["found"]}
 ```
 
@@ -1480,12 +1531,11 @@ same notice that [`extension request`](requests.md) sends.
 
 Declare a connection with the adapter `feedback@1`, grant
 `ext-feedback/send_notification` in `extensions`, and give the identity
-`ext.request`. The intent's `target` must be the `channel`:
+`ext.request`. The action's `target` must be the `channel`:
 
 ```python
-tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc",
-                args={"channel": "soc"}, operation_key=event["detect_id"])
-await w.effect("notify", tell, timeout_s=30)
+await w.effect("notify", "notify.person@1", connection="feedback", target="soc",
+               args={"channel": "soc"}, operation_key=event["detect_id"], timeout_s=30)
 ```
 
 `notify.person@2` also sends text that the workflow writes. See
@@ -1495,7 +1545,7 @@ await w.effect("notify", tell, timeout_s=30)
 link to the [page of all organizations](multi-org.md#a-view-over-all-organizations)
 in place of one run. `kind` is `failure`, `approval` or `limit`, and
 `workflow` names the workflow. It goes through the same connection and grant
-as `notify.person@1`, and the intent's `target` must be the `channel`.
+as `notify.person@1`, and the action's `target` must be the `channel`.
 
 ### When a message reaches nobody
 
