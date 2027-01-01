@@ -398,11 +398,14 @@ For a connection, `last_check` is what the last
 and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
 check. With `checked: form_only`, nobody asked the service whether it takes
 the credential. `last_check` is absent when nobody checked the connection in
-the last 30 days or since its record changed.
+the last 30 days or since its record changed, and when the Secret of that
+check is gone.
 
 A release with `earlier_version: true` was made before the connection's
 `host`, `kind`, `header` or `secret` last changed, or from a deleted record of
-the same name. It cannot use the connection any more: each of its open runs
+the same name, or its Secret was deleted since, also when a new one of that
+name exists. A new value in the same Secret, or a disabled Secret, doesn't
+make another version. It cannot use the connection any more: each of its open runs
 ends `blocked` with `authorization_revoked` at its next call through it. A
 release that pins a child made from an earlier version is marked too, with
 the child in `via_child`. To let such a workflow use the connection again,
