@@ -62,8 +62,6 @@ Policies are enforced without any events. But without them you don't see what is
 
 ## Your first policy
 
---8<-- "includes/endpoint-control-convert-first.md"
-
 This policy blocks nothing. It reports every program that isn't part of the operating system and that no rule allows, on machines tagged `ec-pilot`. Save it as `workstations.yaml`:
 
 ```yaml

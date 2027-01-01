@@ -9,21 +9,24 @@ Endpoint Control replaces four record types with two:
 
 Sensors get their policies from the new records only. The extension, its price, the permissions, the sensor events, the alerts and their names stay the same. Your sensors need no update.
 
-If an organization has enabled old records and no new policy, its sensors keep the policy they have. They get no changes until you convert the records.
+**We converted your records for you.** Every organization with enabled App Control or Network Control records has new records that do the same, and its machines kept their protection. The old records are still there, unchanged, but they have no effect any more. Change the new ones from now on.
 
-!!! warning "Convert before you save a first new policy"
-    The first `endpoint_control_policy` record ends that, even a disabled one. From then on only the new records count, and every machine that they don't cover is [turned off](stopping.md) at its next sync. That includes a small test policy for a few machines, and the `lockdown` and `install-mode` policies. So convert all the old records first, with the steps below, and add new policies afterwards.
+## What you need to do
 
-## Convert an organization
+- **Records only in LimaCharlie:** nothing.
+- **Records in Git or in a file:** put the new records there and take the old ones out. Otherwise your next change to an old record does nothing. You can get the new ones as YAML with `limacharlie sync pull`, as in [Policies and rules as code](as-code.md#with-limacharlie-sync).
+- **Scripts:** see [Files and scripts](#files-and-scripts).
 
-**1. Do a dry run.** It reads your old records and writes nothing:
+### Convert records that you keep elsewhere
+
+If you have old records that we couldn't see, such as a template that no organization used yet, save them in an organization. Then ask for the new form:
 
 ```bash
 limacharlie extension request --name ext-app-control --action convert \
   --data '{"write": false}' --impersonate --output yaml
 ```
 
-**2. Read the answer.**
+This writes nothing. It needs `app_control.get` and `ext.request`. The answer has:
 
 | Field | Meaning |
 | --- | --- |
@@ -32,22 +35,10 @@ limacharlie extension request --name ext-app-control --action convert \
 | `network_compared` | How many connections were tried against the old and the new records. |
 | `differences` | Where the result isn't the same. `needs_a_person` means that you must decide. `accepted` is for your information. |
 | `renamed` | Records that got another name, because an old app record and an old network record had the same one. |
-| `standing_down` | The machines that still have a policy which no record covers any more. They will be [turned off](stopping.md). |
+| `standing_down` | How many machines have a policy now that no converted record covers. |
+| `converted` | Whether the organization already has all of these records, with the same content, and nothing needs a person. |
 
-**3. Solve what needs a person.** Change the old record so that the difference goes away, and do the dry run again. Or correct the `yaml` and save all of its records yourself, instead of step 4. Save the rules first, and then the policies right after each other, because a machine that syncs while its policy is still missing is turned off.
-
-**4. Write the records:**
-
-```bash
-limacharlie extension request --name ext-app-control --action convert \
-  --data '{"write": true}' --impersonate --output yaml
-```
-
-It writes nothing while something needs a person, or when a new record with the same name and other content exists. Your old records aren't changed or deleted. You can run it again safely.
-
-The dry run needs `app_control.get`, and writing needs `app_control.set`. Both need `ext.request`.
-
-**5. Change your files and scripts.** See [below](#files-and-scripts).
+With `"write": true` it also saves the new records, which needs `app_control.set`. It saves nothing while something needs a person, or when a new record with the same name and other content exists. It never changes an old record.
 
 ## Policies
 
@@ -127,7 +118,7 @@ A `monitor` rule behind an allow was never reached. As a `report` it is, so you 
 
 | Where | What to change |
 | --- | --- |
-| Git Sync repositories and `limacharlie sync` files | Put the new records in, with the `yaml` from the dry run, and take the old ones out. Turn on the [two new hives](as-code.md). |
+| Git Sync repositories and `limacharlie sync` files | Put the new records in, and take the old ones out. Turn on the [two new hives](as-code.md). |
 | Scripts with `limacharlie app-control` or `limacharlie network-control` | Use `limacharlie endpoint-control`. `limacharlie app-control observations`, `readiness`, `signers` and `status` are there under the same names. |
 | Scripts that write records through the API | Write to the new hives, in the new form. |
 | Policies that only exist to turn machines off | No longer needed. Deleting a policy [now turns machines off](stopping.md). Before, they kept the last policy they had. |

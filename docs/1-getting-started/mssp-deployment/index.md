@@ -145,7 +145,7 @@ Everything in Essentials, plus:
 
 Everything in Standard, plus:
 
-- Endpoint Control, audit first, then enforcing by tag. A tenant that still has App Control or Network Control records must be [converted](../../5-integrations/extensions/limacharlie/endpoint-control/moving.md) before the first new policy reaches it. For automatic containment, put the `lockdown` policy in your shared template, then add a D&R rule that tags a host into it. See [Start it from a D&R rule](../../5-integrations/extensions/limacharlie/endpoint-control/lockdown.md#start-it-from-a-dr-rule).
+- Endpoint Control, audit first, then enforcing by tag. If your templates still have App Control or Network Control records, [replace them](../../5-integrations/extensions/limacharlie/endpoint-control/moving.md#what-you-need-to-do). For automatic containment, put the `lockdown` policy in your shared template, then add a D&R rule that tags a host into it. See [Start it from a D&R rule](../../5-integrations/extensions/limacharlie/endpoint-control/lockdown.md#start-it-from-a-dr-rule).
 - Integrity rules for the customer's regulated systems, and YARA Manager sources.
 - Deception, in observe mode first, then live.
 - Mitigations for known-exploited vulnerabilities the customer cannot patch yet, with a person approving each proposal.

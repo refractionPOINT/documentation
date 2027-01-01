@@ -60,8 +60,6 @@ Three patterns repeat across all of them:
 
 **At scale.** Policies are `endpoint_control_policy` records and rules are `endpoint_control_rule` records, both synced by Git Sync.
 
---8<-- "includes/endpoint-control-convert-first.md"
-
 Roll out by tag:
 
 ```mermaid

@@ -6,8 +6,6 @@ Each policy is one record in the `endpoint_control_policy` hive. The record name
 
 ## Write a policy
 
---8<-- "includes/endpoint-control-convert-first.md"
-
 ```yaml
 priority: 100
 platforms: [windows, macos, linux]
