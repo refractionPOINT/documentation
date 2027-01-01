@@ -76,6 +76,14 @@ respond:
 
 A machine that gets a policy with `mode: 'off'` gives no such event, because a policy still covers it.
 
+The extension sends these events through a cloud adapter and an installation key that it makes for itself. If your sensor list has no `ext-app-control` sensor, the subscription may be older than the permissions this needs. Machines are still turned off, but you get no events. Give the extension a new key with its current permissions:
+
+```bash
+limacharlie extension rekey --name ext-app-control
+```
+
+You need the `billing.ctrl` and `user.ctrl` [permissions](../../../../8-reference/permissions.md). The extension makes its adapter within about a day.
+
 ## When a machine is not turned off
 
 Endpoint Control only turns a machine off when your records prove that no policy covers it. Sensors keep the policy they have when:
