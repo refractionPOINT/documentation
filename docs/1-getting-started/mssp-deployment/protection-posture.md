@@ -58,7 +58,11 @@ Three patterns repeat across all of them:
 
 **When.** Last, once the customer's normal software is known. Start with programs. Add the network part for customers who want servers to reach only known destinations.
 
-**At scale.** Policies are `endpoint_control_policy` records and rules are `endpoint_control_rule` records, both synced by Git Sync. Roll out by tag:
+**At scale.** Policies are `endpoint_control_policy` records and rules are `endpoint_control_rule` records, both synced by Git Sync.
+
+--8<-- "includes/endpoint-control-convert-first.md"
+
+Roll out by tag:
 
 ```mermaid
 flowchart LR

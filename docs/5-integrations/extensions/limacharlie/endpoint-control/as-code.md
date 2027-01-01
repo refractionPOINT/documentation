@@ -2,6 +2,8 @@
 
 Policies and rules are [Config Hive](../../../../7-administration/config-hive/index.md) records, so you can keep them in Git and send the same ones to every organization. This page has what is special about them. How to set up a repository is in [Git Sync](../git-sync.md).
 
+--8<-- "includes/endpoint-control-convert-first.md"
+
 ## The file
 
 ```yaml
@@ -71,6 +73,7 @@ With `--force`, a push also deletes the policies and rules that are not in the f
 
 ## Many organizations
 
+- **Convert before the first push.** One push of a shared template reaches every organization. In each one that still has old records, [convert them](moving.md#convert-an-organization) first, or its machines are turned off.
 - **Let tags decide, not organizations.** Send the same policies everywhere, with tags such as `ec-rehearse` and `ec-enforce`. Each organization moves its machines on by tagging them. Nothing in Git differs.
 - **Put what differs in a Lookup.** DNS servers and admin ranges differ for each organization. Give the Lookup the same name everywhere, and its own content in each.
 - **Use `policies` in your rules.** A rule without it is for every policy, also those that an organization adds itself.

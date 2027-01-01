@@ -48,7 +48,9 @@ hives:
 
 They only work if they are checked first. `lockdown` needs a lower `priority` number than every other policy that has a `programs` area, and `install-mode` needs the next lowest. Keep both enabled, and don't add other tags or platforms to them.
 
-Nothing happens until a machine has the tag. One exception: if the organization still has App Control or Network Control records, [convert them first](moving.md). Otherwise this first new policy turns off the machines that only the old records cover.
+Nothing happens until a machine has the tag, with one exception:
+
+--8<-- "includes/endpoint-control-convert-first.md"
 
 ## Lockdown
 

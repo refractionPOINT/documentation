@@ -62,8 +62,7 @@ Policies are enforced without any events. But without them you don't see what is
 
 ## Your first policy
 
-!!! warning "Do you have App Control or Network Control records?"
-    [Convert them](endpoint-control/moving.md#convert-an-organization) before you save any new policy. With the first new policy, the old records stop counting, and every machine that no new policy covers is turned off at its next sync.
+--8<-- "includes/endpoint-control-convert-first.md"
 
 This policy blocks nothing. It reports every program that isn't part of the operating system and that no rule allows, on machines tagged `ec-pilot`. Save it as `workstations.yaml`:
 
