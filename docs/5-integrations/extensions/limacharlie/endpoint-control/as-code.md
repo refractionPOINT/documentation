@@ -74,7 +74,7 @@ With `--force`, a push also deletes the policies and rules that are not in the f
 - **Let tags decide, not organizations.** Send the same policies everywhere, with tags such as `ec-rehearse` and `ec-enforce`. Each organization moves its machines on by tagging them. Nothing in Git differs.
 - **Put what differs in a Lookup.** DNS servers and admin ranges differ for each organization. Give the Lookup the same name everywhere, and its own content in each.
 - **Use `policies` in your rules.** A rule without it is for every policy, also those that an organization adds itself.
-- **Replace old records in your templates.** App Control and Network Control records in a shared template have no effect any more. See [what you need to do](moving.md#what-you-need-to-do).
+- **Replace old records in your templates.** App Control and Network Control records in a shared template have no effect any more, and a sync that would change one fails. See [what you need to do](moving.md#what-you-need-to-do).
 - **Give your records a prefix,** such as `msp-`, so that they don't collide with names that an organization picks.
 - **Keep the `lockdown` and `install-mode` policies in Git too,** with [lower `priority` numbers](lockdown.md#set-them-up) than all the others.
 - **Check the result.** A sync that saved everything can still hold a policy that can't be delivered, for instance because a Lookup is missing. `limacharlie org errors` says so.
