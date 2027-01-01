@@ -118,6 +118,7 @@ The card has:
 | `human` | On a User from a directory or identity provider: `true` for a person, `false` for a known non-human principal such as a service account. Absent when the source does not say. |
 | `platform` | On a Host: the platform reported by its sensor, such as `windows`. |
 | `os` | On a Host built from a managed-device or third-party asset record: the operating system the source reported. |
+| `device_users` | On a Host from Google device inventory: the accounts registered on the device when there are two or more, sorted, at most 20. None of them is treated as the owner. A single account is the owner and appears as an `owns` relationship instead. |
 | `posture` | On such a Host, device-posture facts the source reported (for example `encryption`, `screen_lock`, `managed_state`, `ownership`, `os_version`, `model`, `manufacturer`). Only reported facts appear. |
 | `last_alive_day` | On a Host with a sensor: the latest known UTC day (`YYYY-MM-DD`) the sensor manager saw it alive. With several sensors, the latest day. Absent when unknown. |
 | `sources` | The sorted, de-duplicated list of sources that contributed to the entity. |
