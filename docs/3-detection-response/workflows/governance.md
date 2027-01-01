@@ -202,6 +202,10 @@ To see the list again, also after the lift:
 limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
 ```
 
+When a stop of the same target held already (`already_stopped`), the second
+stop made none. Its `left_behind`, and `fleet stop-changes` with its
+`stop_id`, are those of the stop that held.
+
 `items` has the hosts that stay isolated first, over all organizations, then
 every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)

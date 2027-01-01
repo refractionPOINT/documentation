@@ -247,9 +247,12 @@ to a person from the policy's `monitor.questions` is a `signal` here; only
 
 - An empty list means that the run waits for no person, but for a time, a
   sandbox or a service.
-- An absent `waits_for` means that nobody can tell: the waits could not be
-  read in time, and then no run of the reply has it. A run without it in the
-  `needs_person` list still waits for a person.
+- An absent `waits_for` means that nobody can tell. Either the waits could
+  not be read in time, and then no run of the reply has it, or the run has
+  too many of them. A reply looks at 10,000 waits, shared equally among its
+  top-level runs, and once more at as many for the runs that have more than
+  their share. So `run get` says it of every run with up to 10,000 waits. A
+  run without it in the `needs_person` list still waits for a person.
 - A run that has ended has none, and neither has a run whose content you may
   not see.
 
@@ -559,7 +562,9 @@ oldest first. A write that went out again after a lost reply is still one item.
 content you may see. Without one of them a change has neither, and
 `targets_withheld` says why: `permission`, or `restricted_run` (see
 [Restricted runs](#restricted-runs)). When both hold it is `restricted_run`,
-because the permission alone would not help. A change of an `extension.request@1` has
+because the permission alone would not help. In the lists over many
+organizations a restricted run has no target for anybody, also for those who
+hold its scopes. A change of an `extension.request@1` has
 `extension` and `action`, what it called. The author wrote both into the
 workflow, so they are no target and stay there with `targets_withheld`. The
 table output shows them as `ext-name/action` in the column `operation`; in

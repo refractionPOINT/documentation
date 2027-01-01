@@ -805,9 +805,13 @@ connections to outside services
 [can't sign in](operations.md#numbers). It also adds
 `day_counted_since_ms`, `starts_last_day` and `failures_last_day`, the same
 numbers as in [health](operations.md#numbers). Zero means that nothing started
-or failed. A row without them has `health_withheld`, has the state
-[`unknown`](#why-an-organization-is-unknown), or was read without `--health`:
-show no number then. Without
+or failed. A page reads a fixed number of hourly counters. Where busy
+workflows with hourly limits have more, a row has `last_day_at_least`: there
+may be more of both than it says, also with a 0. For the exact numbers, ask
+for fewer workflows at once, or read the workflow's health. A row without
+these numbers has `health_withheld`, has the state
+[`unknown`](#why-an-organization-is-unknown), was read without `--health`, or
+its counters could not be read: show no number then. Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
 `health_unsupported` means that the region cannot tell yet, so a missing last
 run does not mean that the workflow never ran. A row with `stop` is a workflow
