@@ -763,8 +763,13 @@ decision: it is refused with `REVIEW_REQUIRED`; see
 | `fix_child` | "The child workflow `lookup` cannot be started from this one now. Its own status says why, or its policy does not allow it (allow_subflow)." The field is `children.<name>`. |
 | none | "The table `notes` changed, was removed or was disabled since this release was prepared. Enable or restore it, or save the policy again to accept the change." |
 
-`field`, the message and `remedy` need `workflow_policy.get`. A refused save
-of a policy has no `remedy`: its message says what to change.
+A refused start, and every other refusal about such a record, has the same
+`remedy` in the error, and the record in `stale_reference`. `field` has the
+name that the package gives it, such as `connections.api` or `tables.scores`.
+`stale_reference` has the kind and the name of the record itself; for a
+connection whose Secret can't be used, that is the Secret. `field`, the
+message, `remedy` and `stale_reference` need `workflow_policy.get`. A refused
+save of a policy has neither: its message says what to change.
 
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs

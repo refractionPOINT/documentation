@@ -933,7 +933,8 @@ now, or held alerts that were lost in this clock hour or the one before:
 - `since_ms`: when the first of the waiting alerts matched.
 - `expired_last_hour`: how many were lost. Together, the entries split
   `lost_starts_last_hour` by cause. An alert that was lost counts once, with
-  what held the workflow's alerts last.
+  what held the workflow's alerts last. After a restart in the region, it can
+  miss the last few seconds of lost alerts from before the restart.
 - `sources`, for `max_events_per_source_hour` only: how many source
   organizations are over the limit now, 1,000 at most.
 
