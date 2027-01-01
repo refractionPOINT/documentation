@@ -302,7 +302,9 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
 - They warn with `field_not_live` when `inputs`, `key`, `delay` or `flush`
   read a field at the top that a live alert or event doesn't have. `ts` is
   the usual one: storing adds it, so a rule that you try on stored alerts
-  passes and live starts nothing. Use `gen_time` or `routing/event_time`.
+  passes, and live it starts nothing, or for an input that the workflow does
+  not require, a run without that input. Use `gen_time` or
+  `routing/event_time`.
 - They warn with `rule_refused` when the service would refuse the rule on
   save because it doesn't name its events. A rule without a `target`, or with
   `target: edr`, needs `event` or `events` at the top of `detect`, such as
@@ -372,8 +374,8 @@ activated:
 | `PACKAGE_PENDING` | 409 | The region is still building or testing the package. Retry after `publish` reports it ready. |
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
-| `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
-| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
+| `PROFILE_MISMATCH` | 422 | The workflow record of this name has no such profile, or changed it since the policy was written. Write the policy again from the current workflow record: render the records again. A status blocked for this reason has `remedy` `save_policy`. |
+| `CANDIDATE_NOT_FOUND` | 422 | The `workflow` record of this name can't be used. When it is missing, write it first. When it is turned off or expired, `version_because` says so; see [Why a saved version can't be used](#why-a-saved-version-cant-be-used). When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
@@ -389,10 +391,24 @@ and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/i
 report each refused record with its reason, field and message. In your own
 client, see [Errors](api.md#errors).
 
+A refusal with `GRANT_EXCEEDED` on `shared_connections.<alias>` also has a
+`detail_code`, which says which of four causes it is:
+
+| `detail_code` | Cause |
+| --- | --- |
+| `profile_names_no_record` | The profile names no `workflow_connection` record for the connection |
+| `connection_not_granted` | The profile names one, and the policy grants none under that name |
+| `other_connection_granted` | The policy grants another record than the profile names |
+| `connection_inline` | The policy describes the connection itself, under `connections`, and the package takes only a record |
+
+At a terminal the CLI shows it in the line `Code:`, and the SDK in
+`WorkflowsError.detail_code`.
+
 ### Warnings on a policy that is taken
 
 A policy write can be taken and still come with `warnings`. Each has a
-`code`, a `field` and a `message`, a sentence that starts with the field. A
+`code`, a `field` and a `message`, a sentence that starts with the field.
+A
 paused policy gets only the warnings about its `monitor` messages, which the
 runs under way still send. A policy with `inspect_seconds: 0` gets no
 `inspect_fields` warnings.
@@ -403,7 +419,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
-| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes, and `secrets` names the Secrets. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name is a [credential's](http.md#fields-that-hold-credentials), such as `token` or `client_secret`, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. Return the value under another name if it isn't a credential, or remove the field. |
@@ -411,6 +427,19 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
 | `wait_outlives_run` | `limits.run_seconds` | An approval, a signal, a sleep, a `collect`, a child or a poll may wait as long as a run may take, or longer: `run_seconds`, or 24 hours when it is not set. The run then ends first, without the steps that follow, and an `except NoAnswer` does not run. The message names the longest waits first. The time of `w.sleep` is checked when it is fixed in the code or comes from the profile's `config`. Give the wait a shorter timeout, or [raise `run_seconds`](requests.md). |
+
+`workflow status get` has the same warnings about the saved policy as they
+are now, since a Secret can expire, or a channel go, long after the save. The
+CLI prints each one on stderr. It doesn't have those about what a save
+changes (`update_waits`, `running_version_loses`), and `status list` doesn't
+have any. They are absent for a policy that is turned off or has expired, and
+when they could not be read in time, so their absence proves nothing.
+
+So whoever holds `workflow_policy.get` learns through these warnings whether
+Feedback has a channel of a name in the policy, whether a Lookup of a name in
+the package exists, and which Secrets of the workflow can't be read, by name,
+also without a permission for extensions, Lookups or Secrets. The same is
+true for whoever writes a policy. No warning holds the value of a Secret.
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -582,6 +611,24 @@ exception: when a connection, Secret or AI agent changed, it makes the
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
 
+With state `ready`, `live_since_ms` says since when new starts use this
+release. Show it as "live since", not `selected_ms`: a version saved at 6:03
+and approved at 8:48 is live since 8:48. It is the latest of these times:
+
+- when a save or a rollback selected the release
+- when a decision let it run: an approval, or the save after a revocation was
+  cleared, of the release or of a child that it pins. Another approval of a
+  release that can already run changes nothing.
+- when somebody lifted a stop that held it, for as long as the region keeps
+  that lift (120 days)
+- when Workflows found the policy on again after it was paused or turned off.
+  Nothing records when somebody did that, so this time can be some minutes
+  late, and a pause that ended before anything read the policy doesn't count.
+
+It is absent when new starts don't use the release, also while an update
+waits and the version before it goes on, and when the platform can't tell.
+`fleet status` and the live entry of `workflow history` have it too.
+
 `expires_at_ms` says when the policy expires, while the policy is on and has
 an expiry. The status, `fleet status`, health and the release it runs have it.
 From that time on, the workflow starts nothing. Workflows sends
@@ -603,7 +650,17 @@ limit, even none, and still have a cursor: go on until the cursor is empty.
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
 (`workflow` or `workflow_policy`) and `name`. Only a caller who may read
-records of that kind sees `record`.
+records of that kind sees `record`. `release current` and `workflow history`
+answer the same for a missing policy. They answer exactly the same for a
+policy that an access tag hides, and the message names both possibilities:
+nothing tells you that a hidden policy is there. Only somebody who may see the
+tag is told of it, with `remove_access_tag`. `health get` answers for a hidden
+policy as it does after the policy was deleted.
+
+When the policy is good and its saved version can't be used,
+`release current` answers `CANDIDATE_NOT_FOUND`, with the cause in
+`version_because`; see
+[Why a saved version can't be used](#why-a-saved-version-cant-be-used).
 
 When an update [waits for its review](#while-an-update-waits-for-its-review),
 `waiting_since_ms` says since when. While it waits, and after a denial,
@@ -612,7 +669,7 @@ When an update [waits for its review](#while-an-update-waits-for-its-review),
 | Field of `standing` | Meaning |
 | --- | --- |
 | `release_sha256`, `package_sha256` | That version |
-| `since_ms` | Since when new starts use it |
+| `since_ms` | Since when new starts use it, by the rules of `live_since_ms` |
 | `state`, `reason` | Its own state. `ready` means that it can start. |
 | `lost_triggers` | The policy fields whose ways to start it ended with the update, such as `allow_schedule` or `dr_rules` |
 
@@ -643,6 +700,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
+| `remove_access_tag` | The workflow's own record or its policy has an `acl:` or `segment:` tag, and Workflows uses no tagged workflow record or policy: remove the tag. The reason says which: `CANDIDATE_NOT_FOUND` for the workflow record, and for the policy `NOT_ALLOWED`, or `NOT_FOUND` with the policy in `record`. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`. For others a tagged workflow record reads as missing, and a tagged policy is `NOT_FOUND`, in the same words as a missing one, and is not in the lists. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
@@ -656,12 +714,19 @@ a person has to do when that is not a review:
   minute.
 - It is absent when the platform can't tell, when another reason than a
   changed record blocks the release, and while a stop holds. Go by `lift` and
-  `reason` then.
+  `reason` then. `remove_access_tag` is the exception: it is there for an access
+  tag on the workflow's record or its policy.
 - A workflow that never had a release, because its policy was saved but the
   release could not be made, has it too, with the record in
   `stale_reference`.
 - `status get`, `status list`, `release get` and `fleet status` have it, and
   say it on stderr in words.
+- For somebody who may see an access tag on the policy, the state is
+  `blocked` with the reason `NOT_ALLOWED`, and the other fields of the policy
+  are absent, in `status get` and in the lists. `health get` answers as for
+  any blocked workflow. `release current` and `workflow history` answer
+  `NOT_FOUND` with the policy in `record`, the tag in the message, and the
+  `remedy`.
 
 With the reason `POLICY_PAUSED`, somebody paused the child workflow in
 `blocking_child`, or a child of it. There is no `lift`: the workflow is ready
@@ -707,6 +772,33 @@ use the release the live policy selects, or the one in `standing` as long as
 the selected one is not approved.
 
 Schedules arm as soon as the release is ready, with no further call.
+
+### Why a saved version can't be used
+
+A policy works with the `workflow` record of its name. When Workflows can't
+use that record, the reason is `CANDIDATE_NOT_FOUND`: with state `blocked` in
+`status get`, the lists and `fleet status`, from `release current`, and as
+the refusal of a save of the policy. `version_because` beside it says why:
+
+| `version_because` | Do this |
+| --- | --- |
+| `turned_off` | The record is disabled: turn it on. This wins when an access tag blocks the record too, and the tag is told once the record is on. |
+| `expired` | Its expiry passed, at `version_expired_at_ms`: write it again, with a later expiry or without one. |
+
+- It is absent when the record was never there or was deleted, and when an
+  access tag hides it from you. To somebody who may not see the tag, these
+  give the same answer in every field, and the message names all of them.
+  Somebody who may see it gets the `remedy` `remove_access_tag`.
+- A `segment:` tag hides the record from nobody, so a turned-off record with
+  only `segment:` tags shows `turned_off` to everybody. One with an `acl:`
+  tag shows it only to those who hold the scopes of all its `acl:` tags.
+- An expired record reads as missing, so Workflows says `expired` from the
+  expiry it saw at its last look at the workflow, at most about ten minutes
+  ago. A record that was deleted or got an access tag after that look, and
+  then reached its expiry, still says `expired`.
+- The first save of a policy never says `expired`, because Workflows has not
+  looked at the workflow before. A record that was turned off when it expired
+  doesn't say it either.
 
 ## Optional review
 
@@ -782,8 +874,8 @@ release, so you can see whose work you approve:
   (`by`, `by_label`), when (`at_ms`) and the release it selected. `fields`
   names the policy fields that the save changed, never their values, and
   `added` and `removed` count grants as `grant_changes` does. `child` names
-  the child workflow when the save was to its policy, and `yours` marks your
-  own saves. It lists at most 32: `policy_saves_more` counts the saves left out,
+  the child workflow when the save was to its policy, `yours` marks your
+  own saves, and `first` the save that made the policy. It lists at most 32: `policy_saves_more` counts the saves left out,
   and saves that only changed a live control such as a pause are left out
   first.
 - `approval_taken_back`: the last approval that somebody took back since

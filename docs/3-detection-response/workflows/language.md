@@ -1317,8 +1317,9 @@ calls a child starts 200 more runs.
 ## Compile diagnostics
 
 Every error names the place and says what to write instead, on your machine and
-in the [regional build](testing.md#the-regional-build-gate). The most common
-codes:
+in the [regional build](testing.md#the-regional-build-gate). When the `hint`
+tells you to run a command, `command` holds that command by itself, without
+the values that only you know. The most common codes:
 
 | Code | Fix |
 | --- | --- |

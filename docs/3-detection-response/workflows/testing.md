@@ -633,7 +633,9 @@ leaves out steps the run took. Then `first_divergence` is the step where the two
 part, and `divergence` says how each side ended it: `recorded` and
 `candidate`, each with its `state` and, when there is one, its `reason`, its
 `branch` (`next`, `then`, `else`, `denied`, `timed_out` or `error`) and its `output`. A side that never
-reached that step is absent.
+reached that step is absent. When a service or an extension refused the step,
+the side has `response`, what it said, under the same rules as `output`, and
+no `output`.
 
 `output` holds only the members of the step's value that the run's capture
 selected and that the current policy still allows. Members with a name such as

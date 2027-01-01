@@ -61,6 +61,29 @@ def test_refusal_table_names_operations_that_give_each_reason():
     assert {operation for operation, _ in rows} == expected
 
 
+def test_rule_faults_match_the_schema():
+    """The reasons and fields operations.md and triggers.md give for `rule_faults` are those of `RuleFault`"""
+    fault = json.loads((FIXTURES / "schema.json").read_text(encoding="utf-8"))["$defs"]["RuleFault"]
+    enum = set(fault["properties"]["reason"]["enum"])
+    page = (WORKFLOWS / "operations.md").read_text(encoding="utf-8")
+    anchor = "`rule_faults` counts the starts"
+    assert anchor in page, "operations.md has no rule_faults paragraph"
+    paragraph = " ".join(page.split(anchor, 1)[1].split("\n\n", 1)[0].split())
+    reasons = re.search(r"for each `reason` \(([^)]*)\)", paragraph)
+    assert reasons, "operations.md does not list the reasons of rule_faults"
+    assert set(re.findall(r"`([a-z_]+)`", reasons.group(1))) == enum
+    triggers = (WORKFLOWS / "triggers.md").read_text(encoding="utf-8")
+    anchor = "one line for each reason\nin `rule_faults`"
+    assert anchor in triggers, "triggers.md has no rule_faults paragraph"
+    listed = " ".join(triggers.split(anchor, 1)[1].split("\n\n", 1)[0].split())
+    listed = re.search(r"the inputs it was about: ([^.]*)\.", listed)
+    assert listed, "triggers.md does not list the reasons of rule_faults"
+    assert set(re.findall(r"`([a-z_]+)`", listed.group(1))) == enum
+    fields = paragraph.split(reasons.group(0), 1)[1].split("`rule` has its hive", 1)[0]
+    named = set(re.findall(r"`([a-z_]+)` \(", fields)) | set(re.findall(r"with `([a-z_]+)`", fields))
+    assert named == set(fault["properties"]) - {"reason"}, sorted(named)
+
+
 def test_lookup_notes_match_the_reconcile_section():
     """The writes the reference says `lookup` confirms are those operations.md lists"""
     catalog = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))["operations"]
