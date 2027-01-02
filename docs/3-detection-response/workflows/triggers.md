@@ -684,14 +684,32 @@ nothing waits, as you chose:
   `limit: queue_full`. `workflow queue list` counts them in `queued`, but
   lists only keys.
 
-What you see is the same as for
-[alerts above an hourly limit](#alerts-above-an-hourly-limit): an entry in
-`starts_waiting_for_limit` with `limit` `max_active` or the hourly limit,
-`waiting` for how many wait and `since_ms` since when.
-[`fleet attention --kind start_limit`](multi-org.md#a-view-over-all-organizations)
-lists the workflow, and
-[`workflow_limit_reached`](operations.md#health-events) has
-`starts_wait: true`.
+#### Where each start shows
+
+This table is where a waiting start shows, from the moment it waits to its
+end. The [health](operations.md#numbers) numbers and the
+[health events](operations.md#health-events) follow it.
+
+| What happens | A D&R rule's start | A webhook | A schedule slot |
+| --- | --- | --- | --- |
+| It waits | Once in `starts_held_last_hour`. In the entry of its limit in `starts_waiting_for_limit` (`waiting`, `since_ms`), and in the [`start_limit` row](multi-org.md#a-view-over-all-organizations) of `fleet attention` | The same | The same |
+| The first one waits for `max_active` or `queue_full` | `workflow_limit_reached` with `starts_wait: true`, once. `state` is `alerting`, with an open alert of that limit | The same | The same |
+| The last one got its place | `workflow_limit_cleared` about a minute later. `state` goes back to `ok` unless a start was lost in the last hour or another alert is open | The same | The same |
+| It begins late | `late_ms` of the run and `trigger["late_ms"]`, `late_starts_last_hour` and `last_late_start_ms`, and from a minute late, `count` and `late_ms` of `workflow_starts_late` with `reason: start_limit` | `late_ms` of the run and `trigger["late_ms"]`, and from a minute late, `count` and `late_ms` of `workflow_starts_late` | `late_ms` of the run and `trigger["late_ms"]` only |
+| Its time is over | Lost: `lost_starts_last_hour`, `last_lost_start_ms`, and `expired_last_hour` and `last_lost_ms` of the entry of its limit. `too_old` of `workflow_starts_late` with `reason: start_limit`. `state` is `alerting` for this clock hour and the next. The rule's organization gets no `workflow_trigger_refused` | The same | The same |
+| A stop, a pause or a used-up run budget ends it | Lost, as above, in the entry `stopped`, `paused` or `run_budget`, and `workflow_events_dropped` with that reason. No `workflow_starts_late` | The same | The same |
+| The policy or the release no longer allows it | `workflow_events_dropped` with `denied` or `invalid_input` only. Not lost, and in no entry | The same | The same |
+| `max_start_delay_seconds` is `0` | Refused with `START_TOO_OLD`: lost, and in `refusals_last_hour` | HTTP 429, in `refusals_last_hour` only | Skipped, in `refusals_last_hour`, with `workflow_limit_reached` |
+
+`refusals_last_hour.max_active` never counts a start that waits in the
+workflow. It counts the refusals in the last row, starts by people and API
+keys, each try of a parent workflow to start a child that finds no place,
+and a keyed event that finds no place. Such an event is not lost: it waits
+as a pending key, and counts once, when it is the first of its key.
+
+For an hourly limit, a start waits the same way, but `workflow_limit_cleared`
+comes when the clock hour ends, or within about 5 minutes after somebody
+raises the limit.
 
 ### Fields that can be missing
 
