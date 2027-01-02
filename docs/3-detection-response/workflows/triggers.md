@@ -652,8 +652,8 @@ hours by default.
   `LIMIT_REACHED`), and a schedule slot is skipped.
 - **How many can wait:** as many as `queue.max_total` allows, together with
   the keyed events. Past that, a webhook is refused with `QUEUE_FULL`, a
-  schedule slot is lost, and a rule's start waits in the queue for late
-  starts.
+  schedule slot is skipped, both counted in `refusals_last_hour`, and a
+  rule's start waits in the queue for late starts.
 
 Where you see it: [health](operations.md#numbers) has, in
 `starts_waiting_for_limit`, one entry for each cause, with how many wait now

@@ -1231,7 +1231,7 @@ come with this event only.
 
 A full key queue refuses new events, and says so. So does a workflow whose
 waiting events and [starts](triggers.md#starts-that-wait-for-a-place)
-reached `queue.max_total`: a webhook is refused, a schedule slot is lost,
+reached `queue.max_total`: a webhook is refused, a schedule slot is skipped,
 and a rule's start waits in the queue for late starts.
 `workflow_limit_reached` with `limit: queue_full` comes when the refusals
 start, and
