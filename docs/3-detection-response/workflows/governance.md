@@ -416,14 +416,6 @@ child that can't use it any more. A page can be short, even empty, and
 still have a `cursor`. `incomplete: true` says that the organization has more
 than one list reads, so the totals are lower bounds.
 
-For a connection, `last_check` is what the last
-[check of the connection](actions.md#check-a-connection) found, whoever asked
-and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
-check. With `checked: form_only`, nobody asked the service whether it takes
-the credential. `last_check` is absent when nobody checked the connection in
-the last 30 days or since its record changed, and when what was checked can't
-be used any more for one of the reasons below.
-
 For a table (`--selector table`), the first page has `records`: how many
 records the table has, which are lost when it is deleted, also when no
 release uses it. Records whose time is over don't count. Workflows counts up
@@ -431,6 +423,14 @@ to 10,000: with `records_at_least: true` the table has at least that many.
 Without `records` the number is not known, which doesn't mean that the
 table is empty: the records could not be counted, or the table is turned off,
 has expired, is gone or has an access tag.
+
+For a connection, `last_check` is what the last
+[check of the connection](actions.md#check-a-connection) found, whoever asked
+and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
+check. With `checked: form_only`, nobody asked the service whether it takes
+the credential. `last_check` is absent when nobody checked the connection in
+the last 30 days or since its record changed, and when what was checked can't
+be used any more for one of the reasons below.
 
 A release with `unusable_because` cannot use the connection any more: each of
 its open runs ends `blocked` with `authorization_revoked` at its next call

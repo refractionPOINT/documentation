@@ -379,15 +379,15 @@ operation, and the error lists the codes it takes.
 
 ## Limits of calls to LimaCharlie
 
-The workflows of an organization make at most 32 calls to LimaCharlie a
-second. These are the reads and actions of steps and the reads in the code of
-activities. Calls over HTTP are not among them: they have
-[limits of their own](http.md#limits). Some services have less room, so some
-calls have a lower limit within the 32:
+Workflows make at most 32 calls a second to LimaCharlie for each
+organization that the calls go to. These are the reads and actions of steps
+and the reads in the code of activities. Calls over HTTP are not among them:
+they have [limits of their own](http.md#limits). Some services have less
+room, so some calls also have a lower limit:
 
 | `detail_code` | Calls | At most |
 | --- | --- | --- |
-| `calls_per_second` | All calls to LimaCharlie, for each organization that they go to | 32 a second |
+| `calls_per_second` | All calls to LimaCharlie that go to one organization | 32 a second |
 | `cases_calls_per_second` | Calls to Cases: every `cases.` operation, `jira.inspect@1`, `jira.sync@1`, and `extension.read@1` and `extension.request@1` to `ext-cases` | 5 a second |
 | `new_cases_per_minute` | `cases.create@2`, which opens a case | 15 in ten seconds, about 90 a minute |
 | `history_reads_per_second` | Reads of stored events and detections: `event.around@2`, `detection.get@1`, `ioc.prevalence@1` and `entity.activity@1` | 5 a second |
