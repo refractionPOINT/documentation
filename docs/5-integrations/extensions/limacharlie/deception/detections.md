@@ -101,7 +101,7 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `copied-decoy` | The decoy's file or secret showed up on a sensor it was not planted on. The hit names the source host. |
 | `sanctioned-agent-touched-decoy` | Reserved. Never set. |
 | `scanner-likely` | A collector hit with no on-host evidence, from a known scanner User-Agent (TruffleHog, gitleaks, nuclei, Shodan and similar) or a known scanner network. |
-| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). It comes before the decoy counts below, since an indexer reads every decoy planted at once; a read named only by macOS `xpcproxy` comes after them (see the System file indexers section). See [System file indexers](#system-file-indexers). |
+| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). Or a [security product's scanner](#security-scanners) on macOS did. It comes before the decoy counts below, since an indexer or a scanner reads every decoy planted at once; a read named only by macOS `xpcproxy` comes after them (see the System file indexers section). See [System file indexers](#system-file-indexers). |
 | `ai-agent-likely` | An MCP tool call, a User-Agent naming a known AI client or agent framework, a reader (or its parent or ancestor) that is an AI coding agent such as `claude`, `codex`, `aider` or `gemini`, or a process that touched 5 or more decoys within a minute. |
 | `automated` | A scripting or CLI User-Agent (curl, wget, Python, Go, kubectl, aws-cli, git and similar), a reader that is a scripting runtime or command-line tool (`curl`, `python`, `node`, `aws`, `kubectl` and similar), or a process that touched 3 or more decoys within a minute. |
 | `automated` | A read started by a non-interactive command: the reader, or its parent, is a shell running a command string (`sh -c`, `bash -c`, `zsh -c`, `cmd.exe /c` and similar) or `sudo -n`. See [Non-interactive commands](#non-interactive-commands). |
@@ -133,6 +133,10 @@ The same program started by anything else (a shell, `sudo`, a user's tool) is no
 
 `system-likely` describes the reader; it is not proof that the read was harmless. A user who starts an indexer program themselves can still produce it, so never suppress hits on it. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
 
+#### Security scanners
+
+On macOS, a hit is also `system-likely` when the reader is the Sophos Endpoint scanner as macOS runs it: its system extension under `/Library/SystemExtensions`, running as root, started by `launchd`, and not naming the decoy on its command line. A scanner opens every new file, so without this its reads of freshly planted decoys looked like an agent's. The label does not stop the alert: to quiet the scanner, [approve it](configuration.md#macos-security-scanners).
+
 #### Non-interactive commands
 
 A read is `automated` when the reader's own command line, or its parent's, is:
@@ -146,7 +150,7 @@ When the sensor's event names only the parent's process id, the extension reads 
 
 #### How fast a credential was used (machine speed)
 
-Every use of a decoy credential says how long after its decoy was read it came: `read_to_use_seconds`, the seconds between the decoy's most recent read in the 24 hours before the use and the use itself. Reads by the operating system's file indexer (Spotlight, Windows Search) are not counted. The field is absent when there is no such read.
+Every use of a decoy credential says how long after its decoy was read it came: `read_to_use_seconds`, the seconds between the decoy's most recent read in the 24 hours before the use and the use itself. Reads labelled `system-likely` (the operating system's file indexer, a security product's scanner) are not counted. The field is absent when there is no such read.
 
 A credential used within a few seconds of its read can reach LimaCharlie before the host reports the read. A read the sensor reports up to 5 minutes after a credential's use still counts: the stored hit (`list_hits` and the console) is updated with `read_to_use_seconds` and, when it applies, the machine-speed label. The event your rules already received keeps the value known when it was sent.
 
@@ -175,6 +179,7 @@ A [lure](decoys.md#decoys-that-lead-to-more-decoys-lures)'s use counts as a use 
 | `agent_command` | `ai-agent-likely` | the reader or parent whose command line runs the agent |
 | `tool_program` | `automated` | the reader |
 | `os_indexer` | `system-likely` | the reader |
+| `security_scanner` | `system-likely` | the scanner |
 | `command_string` | `automated` | the shell |
 | `noninteractive_sudo` | `automated` | `sudo` |
 | `machine_speed` | `automated` | the program whose read the use followed, when the read named one (none for the three-decoy rule) |
