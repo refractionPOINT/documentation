@@ -114,8 +114,8 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 
 | Event | When | Fields besides the common ones |
 | --- | --- | --- |
-| `mitigation.applied` | The apply landed. | `state` is `applied`, or `pending_reboot` when the change takes effect after a restart. `promoted_from: monitor` after a promotion. |
-| `mitigation.verified` | The sensor read the change back and confirmed it. | |
+| `mitigation.applied` | The apply landed. | `state` is `applied`, or `pending_reboot` when the change takes effect after a restart. `promoted_from: monitor` after a promotion. `partners_missing`: the [mitigations this one needs](records.md#mitigations-that-need-each-other) that are not in place on the host, when there are any. |
+| `mitigation.verified` | The sensor read the change back and confirmed it. | `partners_missing`, as above. |
 | `mitigation.skipped` | The host was not changed. | `state`: `unsupported`, `not_applicable`, `skipped_in_use` (with `in_use`) or `not_reached` (with `op`). |
 | `mitigation.failed` | The apply or the removal failed. | `reason`. `stage: promotion` for a refused promotion. |
 | `mitigation.drift` | The sensor saw the host change away from the mitigation. | |
