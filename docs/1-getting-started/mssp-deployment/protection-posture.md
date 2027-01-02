@@ -1,5 +1,5 @@
 ---
-description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Application Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations.
+description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Endpoint Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations.
 ---
 
 # Protection and Posture
@@ -10,8 +10,8 @@ Detection tells you something happened. The products on this page work before th
 
 Three patterns repeat across all of them:
 
-- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries most of them: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Network Control and mitigation records are the exceptions: set those from CI. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
-- **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies, the Mitigations scope and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
+- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries most of them: Endpoint Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Mitigation records are the exception: set those from CI. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
+- **Sensor tags decide where each one applies.** Endpoint Control policies, Host Posture rules, Deception policies, the Mitigations scope and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: Endpoint Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
 - **Each product writes events into the same organization.** Findings and hits become events. D&R rules, shipped or yours, turn the ones you care about into detections, and Cases picks those up. See [What the products do together](synergy.md).
 
 ## Cloud Security
@@ -52,45 +52,43 @@ Three patterns repeat across all of them:
 
 **Billed.** [[price:vulnerability_reporting]] per endpoint per month.
 
-## Application Control
+## Endpoint Control
 
-**What it is.** An allowlist or blocklist of programs, applied by the sensor. Four modes: off, audit (`permissive`), rehearsal (`permissive_sync`) and enforcing. Enforcing blocks a program when it starts; audit lets it run and reports what enforcing would have blocked. It needs the endpoint agent. See [Application Control](../../5-integrations/extensions/limacharlie/app-control.md).
+**What it is.** Which programs may run on a machine and which network connections are allowed, enforced by the sensor. Programs can be off, in audit, in rehearsal or enforcing. Connections can be off, in audit or enforcing. Audit blocks nothing and reports what enforcing would have blocked. Programs need endpoint agent 5.4.0 or later (5.4.4 on Linux). The network part needs 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Endpoint Control](../../5-integrations/extensions/limacharlie/endpoint-control.md).
 
-**When.** Last, once the customer's normal software is known.
+**When.** Last, once the customer's normal software is known. Start with programs. Add the network part for customers who want servers to reach only known destinations.
 
-**At scale.** Policies are `app_control_policy` records and rules are `app_control_rule` records, both synced by Git Sync. The documented rollout is by tag:
+**At scale.** Policies are `endpoint_control_policy` records and rules are `endpoint_control_rule` records, both synced by Git Sync.
+
+Roll out by tag:
 
 ```mermaid
 flowchart LR
     A["1. Audit policy, no tag<br/>nothing is blocked"] --> B["Would-be blocks<br/>APP_CONTROL_DENIED, not enforced"]
     B --> C["2. Report and group them,<br/>write allow rules"]
     C --> D["3. Rehearsal policy<br/>on a pilot tag"]
-    D --> E["4. Enforcing policy<br/>on app-control-enforce"]
+    D --> E["4. Enforcing policy<br/>on ec-enforce"]
     E --> F["Tag a few machines,<br/>then more"]
 ```
 
 1. A broad audit policy with no tag. Programs it would block show up as `APP_CONTROL_DENIED` events marked not enforced, with repeats folded into summaries. Nothing is blocked.
-2. Turn those would-be blocks into allow rules. Report them with a D&R rule, group them by signer or path, and add a `signer` rule for software that appears across many machines (see [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks)). Audit mode is how the customer's allow list gets built, from what their machines actually run.
-3. A rehearsal policy on a pilot tag such as `app-control-soak`.
-4. An enforcing policy on `app-control-enforce`. Tag a few machines, then more.
+2. Turn those would-be blocks into allow rules. Report them with a D&R rule, group them by signer or path, and add a `signer` rule for software that appears across many machines (see [Read what would be blocked](../../5-integrations/extensions/limacharlie/endpoint-control/programs.md#read-what-would-be-blocked)). Audit mode is how the customer's allow list gets built, from what their machines actually run.
+3. A rehearsal policy on a pilot tag such as `ec-rehearse`.
+4. An enforcing policy on `ec-enforce`. Tag a few machines, then more.
 
-See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rolling-out) and the [staged rollout policies](../../7-administration/config-hive/app-control-policy.md#staged-rollout-by-tag). Keep the broad audit policy at the end: a sensor that stops matching every policy keeps enforcing the last one it received.
+See [Roll out in steps](../../5-integrations/extensions/limacharlie/endpoint-control.md#roll-out-in-steps), the [staged rollout policies](../../5-integrations/extensions/limacharlie/endpoint-control/policies.md#staged-rollout-by-tag) and [Policies and rules as code](../../5-integrations/extensions/limacharlie/endpoint-control/as-code.md#many-organizations). Keep the broad audit policy at the end, so that machines without a tag keep reporting. A machine that no policy covers any more is [turned off](../../5-integrations/extensions/limacharlie/endpoint-control/stopping.md) at its next sync. Git Sync doesn't warn you about that, so read a dry run before you remove or retarget a policy for every tenant.
 
-**Lockdown.** A reserved `lockdown` policy matches the tag `appctl-lockdown` and lets only OS-vendor software, the sensor and software allowed by your rules run. The rules that count are those that name `lockdown` and those with no `policies` list, which apply to every policy. Scope your everyday allow rules to their own policies if they must not apply during containment. Covers Windows, macOS and Linux once the policy names them; an older policy with no platform list covers Windows and macOS only until extended. Create the policy once per organization ("Set up lockdown" on the Policies tab); tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
+**The network part.** The steps are the same without rehearsal: audit first, then an enforcing policy with `outbound: report` on a pilot tag, then `outbound: block`. Three things to prepare per tenant:
 
-**What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template (see [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts)). A compliance evidence export gives the customer's auditor a report.
+- DNS and, on cloud VMs, the metadata service must be allowed before you block outbound traffic. The docs have ready-to-save records for [Google Cloud, AWS and Azure](../../5-integrations/extensions/limacharlie/endpoint-control/network.md#cloud-vm-metadata-service).
+- Shared address and domain lists are Lookups, so each tenant supplies its own resolvers without changing the rules. A tenant that subscribed before the extension could read Lookups needs a [new key for it](../../5-integrations/extensions/limacharlie/endpoint-control/network.md#let-the-extension-read-lookups).
+- The three `NETWORK_CONTROL_*` events need the Exfil extension. A tenant that subscribed to Exfil before they were in its default lists must [add them](../../5-integrations/extensions/limacharlie/endpoint-control/network.md#collect-the-events).
+
+**Lockdown.** A `lockdown` policy matches the tag `appctl-lockdown` and lets only the operating system, the sensor and the software your rules allow run, on Windows, macOS and Linux. The rules that count are those that name `lockdown` and those with no `policies` list, which apply to every policy. Name the policies of your everyday allow rules if they must not apply during containment. Put the policy in your shared template: tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Start it from a D&R rule](../../5-integrations/extensions/limacharlie/endpoint-control/lockdown.md#start-it-from-a-dr-rule).
+
+**What it produces.** `APP_CONTROL_DENIED`, `NETWORK_CONTROL_DENIED` and related events on the endpoint. Six managed alert rules are off by default: two for refused policies, two for blocks, one for stopped programs and one for the Windows driver's break glass. Turn them on in your template (see [Alerts](../../5-integrations/extensions/limacharlie/endpoint-control/alerts.md)). The console exports [compliance evidence](../../5-integrations/extensions/limacharlie/endpoint-control/compliance-evidence.md) for the customer's auditor.
 
 **Billed.** [[price:app_control]] per endpoint per month.
-
-## Network Control
-
-**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
-
-**When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
-
-**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet. Tenants need the Exfil extension to collect the three Network Control events. For tenants that subscribed to Exfil before the events were added to its default lists, add the events to event collection. For tenants that subscribed to Application Control before it could read Lookups, re-key `ext-app-control` if rules use Lookups (see [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization)). Roll back with an explicit `mode: off`, never by deleting the policy.
-
-**What it produces.** `NETWORK_CONTROL_DENIED` and related events. Two managed alert rules (policy refused, enforced deny) are off by default.
 
 ## Integrity (FIM)
 
@@ -161,6 +159,6 @@ Recommended order for a new customer:
 1. Integrity rules where needed, YARA sources, EPP if you manage Defender.
 2. Cloud Security connections and the Cases toggle; Email Security in alert-only mode with the Cases pack; Vulnerability Reporting with asset tags on the keys; Host Posture default pack when available.
 3. Deception in observe mode. Mitigations with approvals on, for the known-exploited vulnerabilities the customer cannot patch yet. Email Security actions once verdicts are trusted.
-4. Application Control: audit everywhere, rehearsal on a pilot tag, then enforce by tag.
+4. Endpoint Control: audit everywhere, rehearsal on a pilot tag, then enforce by tag. Programs first, then the network.
 
 Each step is a set of records in the customer's folder, or a shared file it includes, so the second customer takes the same commits as the first.

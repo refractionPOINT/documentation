@@ -2,7 +2,7 @@
 
 The `host_posture_rule` hive holds the rules of [Host Posture](../../5-integrations/extensions/limacharlie/host-posture.md). Each record is one rule: a check that the Host Posture extension runs on your Windows, macOS and Linux sensors to find misconfigurations. The record name is the rule's `id`.
 
-Like the Application Control hives, `host_posture_rule` is partitioned by organization. The extension ships no rules of its own. The rules you see here are the ones you [installed from the default pack](../../5-integrations/extensions/limacharlie/host-posture.md#the-default-rule-pack), the pack rules the extension added or updated to [keep the pack up to date](../../5-integrations/extensions/limacharlie/host-posture.md#keeping-the-pack-up-to-date) (those show the extension as their author, and the ones it added carry the tag `lc:auto-deployed`), and the ones you wrote. All of them are ordinary records: you can edit, disable and delete any of them.
+Like the Endpoint Control hives, `host_posture_rule` is partitioned by organization. The extension ships no rules of its own. The rules you see here are the ones you [installed from the default pack](../../5-integrations/extensions/limacharlie/host-posture.md#the-default-rule-pack), the pack rules the extension added or updated to [keep the pack up to date](../../5-integrations/extensions/limacharlie/host-posture.md#keeping-the-pack-up-to-date) (those show the extension as their author, and the ones it added carry the tag `lc:auto-deployed`), and the ones you wrote. All of them are ordinary records: you can edit, disable and delete any of them.
 
 ## Format
 

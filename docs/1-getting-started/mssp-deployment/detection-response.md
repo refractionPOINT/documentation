@@ -6,7 +6,7 @@ description: How an MSSP should build, tune, test and roll out detection and res
 
 Part of [Recommended Deployment for MSSPs](index.md).
 
-The telemetry and finding sources in this guide write events into the tenant. [Detection and response (D&R) rules](../../3-detection-response/index.md) are the one engine that acts on them: EDR, adapters, mail, cloud findings, App Control, vulnerabilities. This page covers how to build that layer once and run it in every tenant.
+The telemetry and finding sources in this guide write events into the tenant. [Detection and response (D&R) rules](../../3-detection-response/index.md) are the one engine that acts on them: EDR, adapters, mail, cloud findings, Endpoint Control, vulnerabilities. This page covers how to build that layer once and run it in every tenant.
 
 ## Layer the rules
 
@@ -88,7 +88,7 @@ What feeds the queue:
 | Your rules and managed rulesets | Their `report` actions in `all` mode, or an `ingest_detection` request in `tailored` mode |
 | Cloud Security | The Cases toggle installs rules that open a case on each high or critical finding the feed emits, resolve it when the finding closes, and reopen it if it was closed while the finding is still open |
 | Email Security | The opt-in Cases detection pack, which keys detections to the message group so copies of one phish share a case |
-| Application Control | Four managed alert rules, off by default |
+| Endpoint Control | Six managed alert rules, off by default |
 | Vulnerability Reporting | A rule you write on `vuln_finding.*` events |
 | Host Posture (coming soon) | A shipped rule that reports each finding |
 | Deception | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
@@ -126,7 +126,7 @@ The [response actions](../../8-reference/response-actions.md) an MSSP uses most:
 | --- | --- |
 | `report` | Creates a detection. Cases picks it up in `all` mode, and a `detect` output delivers it |
 | `isolate network` | Cuts the host off the network except for LimaCharlie |
-| `add tag`, with an optional `ttl` | Moves the host into another policy: App Control lockdown, a stricter Exfil profile, a watch list |
+| `add tag`, with an optional `ttl` | Moves the host into another policy: Endpoint Control lockdown, a stricter Exfil profile, a watch list |
 | `task` | Runs a sensor command on the host: collect a file, list processes, dump memory |
 | `extension request` | Calls any extension: a [playbook](../../5-integrations/extensions/limacharlie/playbook.md), [Reliable Tasking](../../5-integrations/extensions/limacharlie/reliable-tasking.md) for hosts that are offline, Email Security's mail actions |
 | `output` | Sends the matched event to a named output on the `tailored` stream |

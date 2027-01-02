@@ -44,7 +44,7 @@ flowchart LR
     subgraph Org["ACME's LimaCharlie organization"]
         EVT["Events<br/>(one year searchable by default)"]
         DR["D&R rules<br/>managed + yours"]
-        POST["Posture products<br/>Cloud Security, Vulnerabilities,<br/>App Control, Host Posture"]
+        POST["Posture products<br/>Cloud Security, Vulnerabilities,<br/>Endpoint Control, Host Posture"]
         CASES["Cases<br/>(one queue)"]
         AI["AI agents<br/>and playbooks"]
     end
@@ -77,7 +77,7 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 
 | Product | What it gives you | Configured as code | Billed |
 | --- | --- | --- | --- |
-| [Endpoint agent (EDR)](../../2-sensors-deployment/index.md) | Process, network, file and DNS telemetry, live response, isolation, and the base for App Control, Vulnerabilities, Integrity, YARA and Deception | [Installation keys](../../2-sensors-deployment/installation-keys.md) carry the tags; [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) rules pick the events | [[price:edr]] per endpoint per month, flat, with a year of retention by default. [Sleeper](../../2-sensors-deployment/endpoint-agent/sleeper.md) sensors bill on usage ([[price:sleeper]] per sensor per 30 days connected) |
+| [Endpoint agent (EDR)](../../2-sensors-deployment/index.md) | Process, network, file and DNS telemetry, live response, isolation, and the base for Endpoint Control, Vulnerabilities, Integrity, YARA and Deception | [Installation keys](../../2-sensors-deployment/installation-keys.md) carry the tags; [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) rules pick the events | [[price:edr]] per endpoint per month, flat, with a year of retention by default. [Sleeper](../../2-sensors-deployment/endpoint-agent/sleeper.md) sensors bill on usage ([[price:sleeper]] per sensor per 30 days connected) |
 | [Adapters](../../2-sensors-deployment/adapters/index.md) | Logs from cloud, SaaS, identity, firewalls, servers and other security tools | `cloud_sensor` records; `external_adapter` records set from CI (they hold credentials) | [[price:telemetry]] per GB received, counted once at ingestion, with a year of retention by default. A few third-party sources have their own plan |
 | [Outputs](../../5-integrations/outputs/index.md) | Copies of events, detections and audit logs to storage, a SIEM or chat | `outputs:` in Git Sync | [[price:outputs]] per GB sent; [GCP outputs in the datacenter's own region](../../5-integrations/outputs/billing.md) are not charged |
 | [Search (LCQL)](../../4-data-queries/index.md) | A year of retained events by default ([longer if extended](../../7-administration/extended-retention.md)), searchable across the tenant | Saved queries in the `query` hive | [[price:replay]] per million events evaluated |
@@ -86,8 +86,7 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [Cloud Security](../../cloud-security/index.md) | Cloud and SaaS posture, attack paths, asset inventory and coverage gaps, Entities, mail posture rules, Code Security | `cloudsec_*` records | [[price:cloud_security]] per organization per month; Code Security [[price:code_security]] per protected repository per month, counted daily. [Free tier](../../cloud-security/free-tier.md) |
 | [Email Security](../../email-security/index.md) | Post-delivery mail protection for Microsoft 365, Google Workspace and IMAP | `mailsec_*` and `dr-mail` records | [[price:email_security]] per protected mailbox per month, counted daily; the mail events bill as adapter data. [Free tier](../../7-administration/billing/security-products.md) |
 | [Vulnerability Reporting](../../5-integrations/extensions/limacharlie/vulnerability-reporting.md) | Package inventory matched to CVEs, ranked with KEV, EPSS and your asset tags | `extension_config` record | [[price:vulnerability_reporting]] per endpoint per month |
-| [Application Control](../../5-integrations/extensions/limacharlie/app-control.md) | Allow or block programs at process start, audit first; one-tag lockdown | `app_control_policy`, `app_control_rule` records | [[price:app_control]] per endpoint per month |
-| [Network Control](../../5-integrations/extensions/limacharlie/network-control.md) | A host firewall on Windows, macOS and Linux: allow, deny and monitor rules, with a default for each direction | `network_control_policy`, `network_control_rule` records (Git Sync does not carry them yet) | Part of the Application Control extension. It has no key of its own in the Pricing API yet; see the [pricing page](https://limacharlie.io/pricing) |
+| [Endpoint Control](../../5-integrations/extensions/limacharlie/endpoint-control.md) | Allow or block programs and network connections on Windows, macOS and Linux, audit first; one-tag lockdown | `endpoint_control_policy`, `endpoint_control_rule` records | [[price:app_control]] per endpoint per month |
 | [Host Posture](../../5-integrations/extensions/limacharlie/host-posture.md) (**Coming soon**) | Configuration checks on each host, mapped to standards | `host_posture_rule` records | No extension charge today; pricing may be set at launch |
 | [Deception](../../5-integrations/extensions/limacharlie/deception.md) | Decoys on endpoints and tokens you place yourself; a hit is a high-signal alert | `extension_config` record | [[price:deception]] per endpoint per month |
 | [Mitigations](../../5-integrations/extensions/limacharlie/mitigations.md) | Small, reversible changes on hosts exposed to a known-exploited vulnerability, until they are patched | `extension_config` record; `mitigation` records set from CI | [[price:mitigations]] per endpoint per month |
@@ -110,7 +109,7 @@ flowchart LR
     S3 --> S4["4. Syslog collector,<br/>Outputs, Usage Alerts"]
     S4 --> S5["5. Cloud Security, Email Security,<br/>Vulnerability Reporting"]
     S5 --> S6["6. Tune FP rules,<br/>AI triage on the case queue"]
-    S6 --> S7["7. Deception, Mitigations,<br/>Application Control"]
+    S6 --> S7["7. Deception, Mitigations,<br/>Endpoint Control"]
 ```
 
 1. **Create the organization and the template.** Create the organization in the right region, add it to your Organization Groups, connect Git Sync, subscribe the standard extensions and the Soteria rulesets, turn on your baseline rules and Cases. *Why first:* the template is ready before any data arrives, so the first event already meets your rules. Run the walkthrough's [onboarding script](../mssp-walkthrough.md#automate-the-new-customer-onboarding) on the new organization, merge the customer's `index.yaml`, then run a first Git Sync apply and check its result before you connect sources or send installation keys.
@@ -119,7 +118,7 @@ flowchart LR
 4. **Add the syslog collector and Outputs.** Put one cloud-managed adapter on a customer server as the syslog collector for firewalls and other appliances, and filter on the devices. Add Windows Event Log collection where it is needed. Then add Outputs: full event copy to a bucket, detections to the SIEM or triage tool, audit log to long-term storage, with Usage Alerts on output volume and a check on ingestion volume. Add Integrity rules and YARA Manager sources where the customer needs them. *Why:* network logs are usually the largest source, so decide the filter before you turn them on. Once real volumes arrive you can size and alert on them.
 5. **Turn on the posture products.** Cloud Security with the customer's cloud accounts and identity provider; Email Security on their mail; Vulnerability Reporting on their endpoints. *Why:* posture work starts once inventory exists. Cloud Security also builds the User and Host directory the other products join on.
 6. **Tune.** Write false-positive rules for the customer's own software, and record their exceptions as tags. Start AI triage on the case queue. *Why:* the first alerts tell you what this customer's normal looks like.
-7. **Add Deception, Mitigations and Application Control.** Start with Deception in observe mode and Mitigations with approvals on. Then run Application Control in audit mode, and enforce on a pilot tag first. Add Host Posture when it is available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
+7. **Add Deception, Mitigations and Endpoint Control.** Start with Deception in observe mode and Mitigations with approvals on. Then run Endpoint Control in audit mode, and enforce on a pilot tag first. Add Host Posture when it is available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
 
 ## Reference packages
 
@@ -146,7 +145,7 @@ Everything in Essentials, plus:
 
 Everything in Standard, plus:
 
-- Application Control, audit first, then enforcing by tag. For automatic containment, create the reserved lockdown policy in each organization, then add a D&R rule that tags a host into it. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
+- Endpoint Control, audit first, then enforcing by tag. If your templates still have App Control or Network Control records, [replace them](../../5-integrations/extensions/limacharlie/endpoint-control/moving.md#what-you-need-to-do). For automatic containment, put the `lockdown` policy in your shared template, then add a D&R rule that tags a host into it. See [Start it from a D&R rule](../../5-integrations/extensions/limacharlie/endpoint-control/lockdown.md#start-it-from-a-dr-rule).
 - Integrity rules for the customer's regulated systems, and YARA Manager sources.
 - Deception, in observe mode first, then live.
 - Mitigations for known-exploited vulnerabilities the customer cannot patch yet, with a person approving each proposal.
@@ -158,7 +157,7 @@ Everything in Standard, plus:
 | Page | What it covers |
 | --- | --- |
 | [Telemetry and routing](telemetry.md) | Endpoints, logs, identity and SaaS; filtering at the source; busy hosts; routing data out; retention and billing shape. |
-| [Protection and posture](protection-posture.md) | Cloud Security, Email Security, Vulnerabilities, Application Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations. |
+| [Protection and posture](protection-posture.md) | Cloud Security, Email Security, Vulnerabilities, Endpoint Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations. |
 | [Detection and response](detection-response.md) | Managed and custom rules, false positives, testing, threat intel, Cases and response. |
 | [What the products do together](synergy.md) | The chains between products, the mechanism behind each one, and what is not supported. |
 | [AI as a main user](ai.md) | AI-driven setup, managing many tenants through Git, investigation agents, playbooks, and custom portals. |

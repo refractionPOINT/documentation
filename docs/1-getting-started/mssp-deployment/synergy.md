@@ -33,7 +33,7 @@ The telemetry and finding sources in this guide write into the tenant as ordinar
 | Email Security | Each mailbox is a sensor: `EMAIL_MESSAGE`, `EMAIL_VERDICT`, `EMAIL_ACTION`, `EMAIL_USER_REPORT` |
 | Cloud Security | `cloud_finding.created`, `.closed`, `.still_open` on its adapter |
 | Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed`, and `vuln_host_finding.opened`, `.closed` on its adapter |
-| Application Control | `APP_CONTROL_DENIED` and related events on the endpoint |
+| Endpoint Control | `APP_CONTROL_DENIED`, `NETWORK_CONTROL_DENIED` and related events on the endpoint |
 | Host Posture (coming soon) | `config_finding` events on its adapter |
 | Deception | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
 | Mitigations | `mitigation.*` events on its adapter and, with Exfil subscribed, `MITIGATION_BLOCKED` and `MITIGATION_WOULD_BLOCK` on the endpoint |
@@ -88,21 +88,21 @@ A detection from any product can become a case. Several products ship the rules 
 
 - **Cloud Security**: one toggle installs rules that open a case on each high or critical finding the feed emits, resolve it when the finding closes, and reopen it if it was closed while the finding is still open. See [Findings and Cases automation](../../cloud-security/automation.md#findings-cases-automation).
 - **Email Security**: the [Cases detection pack](../../email-security/groups.md#opt-in-cases-detection-pack) keys its detections to the message group, so the flagged copies of one phish share a case.
-- **Application Control**: four managed alert rules, off by default. See [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts).
+- **Endpoint Control**: six managed alert rules, off by default. See [Alerts](../../5-integrations/extensions/limacharlie/endpoint-control/alerts.md).
 - **Deception** and **Mitigations** ship rules too, and so will **Host Posture** (coming soon).
 
 Case events go to the organization's webhook adapter once you add one, so a D&R rule on a new case can start an AI agent or a playbook. See [Cases](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 ### Endpoint tags and every endpoint product: one targeting key
 
-The same sensor tags select the App Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, Deception policy targeting, the Mitigations scope and canaries, and, once launched, Host Posture rule scope. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
+The same sensor tags select the Endpoint Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, Deception policy targeting, the Mitigations scope and canaries, and, once launched, Host Posture rule scope. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
 
 ```mermaid
 flowchart LR
     KEY["Installation key"] --> TAG["Sensor tags"]
     API["API"] --> TAG
     DR["D&R add tag<br/>(optional time to live)"] --> TAG
-    TAG --> AC["App Control policy<br/>(lockdown: appctl-lockdown)"]
+    TAG --> AC["Endpoint Control policy<br/>(lockdown: appctl-lockdown)"]
     TAG --> VR["Vulnerability Reporting<br/>risk weight (lc:asset:*)"]
     TAG --> EI["Exfil and Integrity rules"]
     TAG --> DEC["Deception policies"]
@@ -110,15 +110,15 @@ flowchart LR
     TAG --> LATER["Host Posture<br/>(coming soon)"]
 ```
 
-The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks the host down on its next sync (Windows, macOS, and Linux when the policy names it), while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
+The strongest example: once the `lockdown` policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and Endpoint Control locks the host down on its next sync, while it stays reachable for your investigation. See [Start it from a D&R rule](../../5-integrations/extensions/limacharlie/endpoint-control/lockdown.md#start-it-from-a-dr-rule). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
 
 ### Lookups and every rule engine: one threat-intel record
 
 One `lookup` record, fed by the [Lookup Manager](../../5-integrations/extensions/limacharlie/lookup-manager.md) or written by your team, is read by EDR and adapter D&R rules, by Email Security's `threat_feeds` policy and `dr-mail` rules, and by rules on Cloud Security finding events. Add a domain once and links to it are flagged in mail and alerted on at the endpoint. See [IOC feeds](../../email-security/ioc-feeds.md).
 
-### Application Control audit mode and the allow list
+### Endpoint Control audit mode and the allow list
 
-In audit mode, every program a policy would block is an `APP_CONTROL_DENIED` event marked not enforced. Report them, group them by signer and path, and the allow rules you write from that list are the customer's real software, not a guess. The **Block with Application Control** action, offered on hashes in events, detections and the sensor's file view, writes a deny rule from the same console. See [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks) and [Blocking a file from the console](../../5-integrations/extensions/limacharlie/app-control.md#blocking-a-file-from-the-console).
+In audit mode, every program a policy would block is an `APP_CONTROL_DENIED` event marked not enforced. Report them, group them by signer and path, and the allow rules you write from that list are the customer's real software, not a guess. From an event or a detection that shows a SHA-256, the console can also write the rule that blocks that file. See [Read what would be blocked](../../5-integrations/extensions/limacharlie/endpoint-control/programs.md#read-what-would-be-blocked) and [Block a file by its hash](../../5-integrations/extensions/limacharlie/endpoint-control/programs.md#block-a-file-by-its-hash).
 
 ### Endpoint agent, BinLib and YARA
 
@@ -192,5 +192,5 @@ Do not build a service on these. They are listed because each is a reasonable th
 - **A join between Vulnerability Reporting and BinLib.** They are separate inventories: installed packages and observed binaries. An analyst or agent can use both.
 - **Cloud Security custom posture rules that use lookups, tags or sensor context.** Their operator allowlist excludes them.
 - **Cases that extract indicators from detections by themselves.** People, agents and the API attach entities to cases.
-- **App Control allow lists built from general process telemetry.** Observations come from App Control's own audit and enforcement events.
+- **Endpoint Control allow lists built from general process telemetry.** Observations come from Endpoint Control's own audit and enforcement events.
 - **Any built-in Deception response.** Deception reports and never acts on a host. Isolate, tag or start an agent from your own rule on the hit's host copy (`deception_host_hit`).

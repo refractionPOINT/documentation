@@ -89,7 +89,7 @@ On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `
 
 ## How it is judged
 
-The sensor decides in the driver (Windows) or the system extension (macOS), before Application Control, and without calling the sensor process. A prefix target compares the child's file path with each resolved prefix, ignoring case. `network` compares what kind of file system the file is on. The parent clause works as before.
+The sensor decides in the driver (Windows) or the system extension (macOS), before [Endpoint Control](../endpoint-control.md), and without calling the sensor process. A prefix target compares the child's file path with each resolved prefix, ignoring case. `network` compares what kind of file system the file is on. The parent clause works as before.
 
 When the child's file name cannot be read, the program is allowed and the host counts it (`name_unresolved`). The sensor never blocks the host to decide.
 

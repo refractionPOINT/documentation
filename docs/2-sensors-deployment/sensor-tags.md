@@ -131,7 +131,7 @@ When you tag a Windows, macOS or Linux sensor with `lc:epp`, the sensor keeps it
 
 | Still works | Turned off |
 | --- | --- |
-| [Endpoint Protection](../5-integrations/extensions/limacharlie/epp.md), [Application Control](../5-integrations/extensions/limacharlie/app-control.md), [Network Control](../5-integrations/extensions/limacharlie/network-control.md) and mitigations | Process, network, DNS, file, module, registry, user, code identity and document events |
+| [Endpoint Protection](../5-integrations/extensions/limacharlie/epp.md), [Endpoint Control](../5-integrations/extensions/limacharlie/endpoint-control.md) and mitigations | Process, network, DNS, file, module, registry, user, code identity and document events |
 | Windows Event Logs, macOS Unified Logs and [artifact collection](../5-integrations/extensions/limacharlie/artifact.md) | File Integrity Monitoring, YARA scanning and USB device control |
 | `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown` and `logoff` | The file, memory and operating system commands (such as `file_get`, `dir_list`, `mem_map` and `os_processes`), `netstat` and `deny_tree` |
 | Network isolation, and the commands that upgrade, restart or uninstall the sensor | [Deception](../5-integrations/extensions/limacharlie/deception/decoys.md) decoys |
@@ -147,7 +147,7 @@ When you tag a Windows, macOS or Linux sensor with `lc:response`, the sensor sen
 | The file, memory and operating system commands (such as `file_get`, `dir_list`, `mem_map` and `os_processes`), and the Windows registry commands | Process, network, DNS, file, module and user events |
 | YARA scanning | File Integrity Monitoring and USB device control |
 | `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown` and `logoff` | `netstat` and `deny_tree` |
-| Network isolation, and the commands that upgrade, restart or uninstall the sensor | Endpoint Protection, Application Control and Network Control |
+| Network isolation, and the commands that upgrade, restart or uninstall the sensor | Endpoint Protection and Endpoint Control |
 | Mitigations | |
 | The [artifact collection](../5-integrations/extensions/limacharlie/artifact.md) rules of your organization, including those for Windows Event Logs and macOS Unified Logs | |
 

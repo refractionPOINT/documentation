@@ -33,10 +33,8 @@ Each kind of configuration has its own hive. Use the hive name wherever a hive i
 
 | Hive name | What it stores |
 |-----------|----------------|
-| `app_control_policy` | [Application Control policies](app-control-policy.md): which sensors are covered, and in which mode |
-| `app_control_rule` | [Application Control rules](app-control-rule.md): allow and deny rules |
-| `network_control_policy` | [Network Control policies](network-control-policy.md): which sensors are covered, in which mode, and the default for traffic no rule mentions |
-| `network_control_rule` | [Network Control rules](network-control-rule.md): ordered allow, deny and monitor rules for the host firewall |
+| `endpoint_control_policy` | [Endpoint Control policies](../../5-integrations/extensions/limacharlie/endpoint-control/policies.md): which sensors are covered, in which mode, and what happens when no rule decides |
+| `endpoint_control_rule` | [Endpoint Control rules](../../5-integrations/extensions/limacharlie/endpoint-control/rules.md): what an app may run or connect to |
 | `host_posture_rule` | [Host Posture rules](host-posture-rule.md): misconfiguration checks that run on your sensors |
 | `mitigation` | [Mitigations](../../5-integrations/extensions/limacharlie/mitigations/records.md) |
 
@@ -82,7 +80,7 @@ Hive records can be:
 !!! warning "Most new records are disabled by default"
     Most new Hive records (D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks and others) are created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
 
-    Some hives do the opposite: a new record sent without any `usr_mtd` is created **enabled**. These include Application Control and Network Control policies and rules, Host Posture rules, ACL scopes and extension configurations. If you send `usr_mtd` without `enabled`, the new record is disabled in every hive, so always set `enabled` explicitly.
+    Some hives do the opposite: a new record sent without any `usr_mtd` is created **enabled**. These include Endpoint Control policies and rules, Host Posture rules, ACL scopes and extension configurations. If you send `usr_mtd` without `enabled`, the new record is disabled in every hive, so always set `enabled` explicitly.
 
     Enable a record at creation time by either:
 
@@ -219,8 +217,6 @@ Answers built from several hives (Stories, access-control resources) use `INCOMP
 - [D&R Rules](dr-rules.md)
 - [Secrets Manager](secrets.md)
 - [Lookups](lookups.md)
-- [Application Control Policies](app-control-policy.md)
-- [Application Control Rules](app-control-rule.md)
-- [Network Control Policies](network-control-policy.md)
-- [Network Control Rules](network-control-rule.md)
+- [Endpoint Control Policies](../../5-integrations/extensions/limacharlie/endpoint-control/policies.md)
+- [Endpoint Control Rules](../../5-integrations/extensions/limacharlie/endpoint-control/rules.md)
 - [Host Posture Rules](host-posture-rule.md)

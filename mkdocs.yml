@@ -79,6 +79,14 @@ plugins:
         '9-ai-sessions/compliance/skills.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/case-reviewer-agent.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/gap-analysis.md': 'cloud-security/compliance.md'
+        # App Control and Network Control became Endpoint Control
+        '5-integrations/extensions/limacharlie/app-control.md': '5-integrations/extensions/limacharlie/endpoint-control.md'
+        '5-integrations/extensions/limacharlie/app-control/linux.md': '5-integrations/extensions/limacharlie/endpoint-control/linux.md'
+        '5-integrations/extensions/limacharlie/network-control.md': '5-integrations/extensions/limacharlie/endpoint-control/network.md'
+        '7-administration/config-hive/app-control-policy.md': '5-integrations/extensions/limacharlie/endpoint-control/policies.md'
+        '7-administration/config-hive/app-control-rule.md': '5-integrations/extensions/limacharlie/endpoint-control/rules.md'
+        '7-administration/config-hive/network-control-policy.md': '5-integrations/extensions/limacharlie/endpoint-control/policies.md'
+        '7-administration/config-hive/network-control-rule.md': '5-integrations/extensions/limacharlie/endpoint-control/rules.md'
         # Retired Developer Grant Program page
         '6-developer-guide/grant-program.md': '6-developer-guide/index.md'
         # Retired SOC Prime legacy service page
@@ -508,9 +516,6 @@ nav:
           - Using Extensions: 5-integrations/extensions/using-extensions.md
           - LimaCharlie:
               - Overview: 5-integrations/extensions/limacharlie/index.md
-              - Application Control:
-                  - Overview: 5-integrations/extensions/limacharlie/app-control.md
-                  - Linux: 5-integrations/extensions/limacharlie/app-control/linux.md
               - Artifact: 5-integrations/extensions/limacharlie/artifact.md
               - BinLib: 5-integrations/extensions/limacharlie/binlib.md
               - Cases: 5-integrations/extensions/limacharlie/cases.md
@@ -526,6 +531,22 @@ nav:
                   - Known Limitations: 5-integrations/extensions/limacharlie/deception/limitations.md
               - DLP: 5-integrations/extensions/limacharlie/dlp.md
               - Dumper: 5-integrations/extensions/limacharlie/dumper.md
+              - Endpoint Control:
+                  - Overview: 5-integrations/extensions/limacharlie/endpoint-control.md
+                  - Policies: 5-integrations/extensions/limacharlie/endpoint-control/policies.md
+                  - Rules: 5-integrations/extensions/limacharlie/endpoint-control/rules.md
+                  - How a Decision Is Made: 5-integrations/extensions/limacharlie/endpoint-control/decisions.md
+                  - Programs: 5-integrations/extensions/limacharlie/endpoint-control/programs.md
+                  - Network: 5-integrations/extensions/limacharlie/endpoint-control/network.md
+                  - Linux: 5-integrations/extensions/limacharlie/endpoint-control/linux.md
+                  - Lockdown and Install Mode: 5-integrations/extensions/limacharlie/endpoint-control/lockdown.md
+                  - When a Policy Stops: 5-integrations/extensions/limacharlie/endpoint-control/stopping.md
+                  - Checking a Machine: 5-integrations/extensions/limacharlie/endpoint-control/check.md
+                  - Observations: 5-integrations/extensions/limacharlie/endpoint-control/observations.md
+                  - Alerts: 5-integrations/extensions/limacharlie/endpoint-control/alerts.md
+                  - Policies and Rules as Code: 5-integrations/extensions/limacharlie/endpoint-control/as-code.md
+                  - Compliance Evidence: 5-integrations/extensions/limacharlie/endpoint-control/compliance-evidence.md
+                  - Moving from App Control and Network Control: 5-integrations/extensions/limacharlie/endpoint-control/moving.md
               - EPP: 5-integrations/extensions/limacharlie/epp.md
               - Exfil: 5-integrations/extensions/limacharlie/exfil.md
               - Feedback: 5-integrations/extensions/limacharlie/feedback.md
@@ -571,7 +592,6 @@ nav:
                   - launchd Daemon Disabling: 5-integrations/extensions/limacharlie/mitigations/launchd-disable.md
                   - macOS Preference Setting: 5-integrations/extensions/limacharlie/mitigations/preference-set.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
-              - Network Control: 5-integrations/extensions/limacharlie/network-control.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md
@@ -685,10 +705,6 @@ nav:
           - D&R Rules: 7-administration/config-hive/dr-rules.md
           - YARA: 7-administration/config-hive/yara.md
           - Cloud Sensors: 7-administration/config-hive/cloud-sensors.md
-          - Application Control Policies: 7-administration/config-hive/app-control-policy.md
-          - Application Control Rules: 7-administration/config-hive/app-control-rule.md
-          - Network Control Policies: 7-administration/config-hive/network-control-policy.md
-          - Network Control Rules: 7-administration/config-hive/network-control-rule.md
           - Host Posture Rules: 7-administration/config-hive/host-posture-rule.md
           - Apps: 7-administration/config-hive/apps.md
 

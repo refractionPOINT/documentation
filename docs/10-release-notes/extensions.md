@@ -5,6 +5,19 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2027-01-02
+
+### Extensions: Endpoint Control replaces App Control and Network Control
+
+[Endpoint Control](../5-integrations/extensions/limacharlie/endpoint-control.md) is the new name and the new record model of the Application Control extension (`ext-app-control`). One policy covers programs and the network, and one rule says everything about an app. The price, the permissions and the sensor events stay the same, and sensors need no update.
+
+#### Improvements
+
+- Two record types, `endpoint_control_policy` and `endpoint_control_rule`, replace `app_control_policy`, `app_control_rule`, `network_control_policy` and `network_control_rule`. Rules have no order: a block always wins.
+- Your enabled records were converted for you. The old ones are still there, but they have no effect and can't be changed any more. If you keep records in Git, in a file or in a script, see [Moving from App Control and Network Control](../5-integrations/extensions/limacharlie/endpoint-control/moving.md).
+- Deleting or disabling a policy now turns it off on the machines that no other policy covers. Before, they kept it. See [When a policy stops](../5-integrations/extensions/limacharlie/endpoint-control/stopping.md).
+- **Check** says what happens to a program or a connection on a machine, and which rule decides. See [Checking a machine](../5-integrations/extensions/limacharlie/endpoint-control/check.md).
+
 ## 2026-12-16
 
 ### Extensions: Deception is generally available
@@ -19,7 +32,7 @@ See [Decoys](../5-integrations/extensions/limacharlie/deception/decoys.md) for e
 
 ### Extensions: Network Control is generally available
 
-[Network Control](../5-integrations/extensions/limacharlie/network-control.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
+[Network Control](../5-integrations/extensions/limacharlie/endpoint-control/network.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
 
 ### Extensions: Mitigations 1.35.0 works without Vulnerability Reporting
 

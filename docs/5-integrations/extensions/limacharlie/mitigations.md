@@ -478,4 +478,4 @@ limacharlie mitigation status --id copy-fail-algif-aead --oid "$OID"
 - [File read blocking](mitigations/file-read-deny.md), [RPC interface blocking](mitigations/rpc-interface-deny.md), [Kernel feature blocking](mitigations/kernel-feature-deny.md), [URL scheme disabling](mitigations/url-scheme-disable.md), [Service sandboxing](mitigations/service-sandbox.md) and [Defender ASR rules](mitigations/asr-rule-set.md)
 - [Events](mitigations/events.md)
 - [Vulnerability Reporting](vulnerability-reporting.md), which finds the exposed hosts.
-- [Host Posture](host-posture.md) and [Application Control](app-control.md) for related controls.
+- [Host Posture](host-posture.md) and [Endpoint Control](endpoint-control.md) for related controls.
