@@ -943,7 +943,11 @@ there were: see [Fields that can be missing](triggers.md#fields-that-can-be-miss
 `starts_waiting_for_limit` has one entry for each cause that holds starts
 now, or held starts that were lost in this clock hour or the one before. It
 covers alerts of D&R rules and the
-[starts that wait for a place](triggers.md#starts-that-wait-for-a-place):
+[starts that wait for a place](triggers.md#starts-that-wait-for-a-place).
+A workflow shows here, and in the `start_limit` row of `fleet attention`, up
+to about a minute after its first start began to wait, so starts that wait
+less than that may never show. None of them is lost, and the counts of the
+hour are right. Each entry has:
 
 - `limit`: what held them, one of `max_starts_per_hour`,
   `max_events_per_hour`, `max_events_per_source_hour`, `start_pace`,
