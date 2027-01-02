@@ -616,8 +616,9 @@ What you see:
 
 A start by a D&R rule, a webhook or a schedule that finds the workflow at
 `max_active` is accepted, and waits in the workflow until a run ends.
-Webhooks and schedules also wait there for the workflow's
-`max_starts_per_hour`. A start waits up to `max_start_delay_seconds`, 2
+Webhooks also wait there for `max_starts_per_hour`, the workflow's or the
+organization's shared one. Schedules wait for the workflow's own limit
+only. A start waits up to `max_start_delay_seconds`, 2
 hours by default.
 
 | Start by | `max_active` | `max_starts_per_hour`, also the organization's | `max_events_per_hour`, `max_events_per_source_hour` |
