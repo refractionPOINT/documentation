@@ -265,7 +265,7 @@ reader_allowlist:
     comment: GNOME desktop indexer
 ```
 
-- `image_path` is a full absolute path with no wildcards.
+- `image_path` is a full absolute path with no wildcards. The one exception is the installation folder of a listed [macOS security scanner](#macos-security-scanners).
 - A Windows entry is either `match: path`, for a program in `System32` or `SysWOW64` (see [Windows program paths](#windows-program-paths)), or the code `signer`, written the way LimaCharlie renders a certificate subject. A Windows file read names its reader by path and user, with no signer, so a `signer` entry approves no file read today, even when it holds the signer a `CODE_IDENTITY` event shows for that program. A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
 - A Linux entry is either `match: path` or the image's SHA-256 in `file_hash` (Linux has no code signer). No Linux event carries the image's hash, so a `file_hash` entry approves no Linux read today: use `match: path`.
 - `match: path` ([Windows program paths](#windows-program-paths) and [macOS program paths](#macos-program-paths) have their own rules, and the rest of this bullet and the next are the Linux rule) approves a program by its exact path (on Linux, case-sensitive), with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
@@ -322,6 +322,21 @@ reader_allowlist:
 - Apple's indexer, Spotlight, is in the [starter list](#starter-list-of-benign-readers). `list_readers` offers a ready entry for a macOS reader only when the starter list holds that path (ignoring case; the paths were observed on macOS 26.6.2: another macOS version may report another path, and that row gets no ready entry), the reader is not in a container, and the path passes the rules above. Otherwise it says why, and you write the entry by hand.
 
 A macOS path entry trusts the path the sensor reports, like a Linux one, with these limits. It does not cover a Mac with SIP turned off, root, or code an approved program loads by design. In particular a Spotlight importer plugin, whether an app's or a user's own in `~/Library/Spotlight`, runs inside `mdworker_shared` and reads as it. A user can install an importer that reads a decoy inside the approved worker and stores its text as metadata. Approve only `mds` and `mds_stores` if you want to rule that out. An approved indexer also does what it is asked to: `mdimport <file>` makes Spotlight read a file now, and `mdfind` searches its index by content.
+
+#### macOS security scanners
+
+A security product's scanner on macOS runs as a system extension, from a folder that macOS names with a new UUID each time the product is installed or updated. For a scanner on the [starter list](#starter-list-of-benign-readers) (today Sophos Endpoint's), the entry writes that folder as `*`, so one entry approves the scanner on every Mac and after every update:
+
+```yaml
+reader_allowlist:
+  - platform: macos
+    image_path: /Library/SystemExtensions/*/com.sophos.endpoint.scanextension.systemextension/Contents/MacOS/com.sophos.endpoint.scanextension
+    match: path
+    user: root
+    comment: Sophos Endpoint scanner
+```
+
+Such a scanner opens new files as they are written, so it reads the decoys soon after they are planted. Until you approve it, those reads raise alerts like any other read, labelled [`system-likely`](detections.md#security-scanners). `list_readers` offers this entry for its reads. Any other program under `/Library/SystemExtensions` is refused, and so is `*` anywhere else in a path. The path does not prove who made the program: an administrator of the Mac can approve another developer's extension that uses the same identifier.
 
 ### Every approved read is recorded
 
@@ -385,7 +400,7 @@ windows-search:
 
 ### Starter list of benign readers
 
-`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`) as [program path entries](#windows-program-paths) for the `NT AUTHORITY\SYSTEM` account, Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`; it needs a `signer` entry, which approves no file read today), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These paths are the only path entries `list_readers` offers; an entry for any other program is written by hand. A Windows reader whose event does name a signer is offered a signer entry.
+`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`) as [program path entries](#windows-program-paths) for the `NT AUTHORITY\SYSTEM` account, Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`; it needs a `signer` entry, which approves no file read today), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. It also holds the Sophos Endpoint scanner on macOS, for `root` (see [macOS security scanners](#macos-security-scanners)). These paths are the only path entries `list_readers` offers; an entry for any other program is written by hand. A Windows reader whose event does name a signer is offered a signer entry.
 
 Approving `mdworker_shared` carries a risk the other two do not: importer plugins run inside it, a user-installed one included, and read as it (see [macOS program paths](#macos-program-paths)). Approve `mds` and `mds_stores` only if that matters to you.
 

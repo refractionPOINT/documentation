@@ -540,8 +540,10 @@ now.
   at least a day; after that you may have to approve it again. A denial or a
   revocation always stays, also one of the release that waited meanwhile.
 - A release that somebody denied or revoked is not replaced, and neither is one
-  whose revocation was cleared without a new approval. A changed record never
-  starts a workflow that somebody stopped.
+  whose revocation was cleared without a new approval. Its status and a start
+  say so, with `RELEASE_DENIED`, `RELEASE_REVOKED` or `REVIEW_REQUIRED`, and
+  not that a record changed. A changed record never starts a workflow that
+  somebody stopped.
 - A paused workflow gets its new release at the first start after the pause.
 - When a child workflow uses the changed record, the child gets its new release
   first, then each workflow that starts it. When the child waits for its
@@ -695,7 +697,7 @@ a person has to do when that is not a review:
 
 | `remedy` | What makes the workflow run again |
 | --- | --- |
-| `restore_record` | The record of `stale_reference` was removed, disabled or can't be read: restore it, or enable it |
+| `restore_record` | The record of `stale_reference` was removed, disabled or can't be read: restore it, or enable it. For a table, enabling it is enough. A table that was deleted and made again is another table, which starts empty: save the policy after that. |
 | `correct_record` | That record is there, but can't be used as it is: correct it |
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
@@ -710,8 +712,11 @@ a person has to do when that is not a review:
   and `lift` is `release`. There is no `stale_reference` then, also when a
   record of the workflow itself changed: the same save accepts that.
 - It comes from the platform's own try to make the next release, so it names
-  what stopped that. It is at most a minute old: a repair shows within a
-  minute.
+  what stopped that. A start of the workflow, `status get` and `release get`
+  try again when the last try is 5 seconds old, so a repair shows at the
+  next one. `status list` and `fleet status` try again after a minute, so
+  they can show a repaired workflow as blocked for that long when nobody looks
+  at it or starts it.
 - It is absent when the platform can't tell, when another reason than a
   changed record blocks the release, and while a stop holds. Go by `lift` and
   `reason` then. `remove_access_tag` is the exception: it is there for an access
@@ -757,7 +762,7 @@ decision: it is refused with `REVIEW_REQUIRED`; see
 
 | `remedy` | Message, for example |
 | --- | --- |
-| `restore_record` | "The Secret `crm-key` was removed, was disabled or cannot be read. Restore it or enable it." |
+| `restore_record` | "The Secret `crm-key` was removed, was disabled or cannot be read. Restore it or enable it." For a table: "The table `notes` was removed, was disabled or cannot be read. Enable it. If it was removed, make it again and save the policy: it is a new table then, and starts empty." |
 | `correct_record` | "The connection `crm` changed and cannot be used as it is. Correct it." |
 | `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." When somebody changed a child workflow, for example one named `lookup`: "`lookup` changed. Save the policy again to accept the change.", with the field `children.lookup`. |
 | `publish_version` | "The connection `crm` changed since this release was prepared, and the policy selects another package than the published one. Publish that version again, or save the policy with the published one." |
@@ -950,6 +955,18 @@ before may do only what its own policy and the saved policy both allow:
 - A way to start that the update removes or replaces ends at once. A new one
   begins with the approval. Until then, a start by it is refused with
   `REVIEW_REQUIRED`.
+- A [start that waits for a place](triggers.md#starts-that-wait-for-a-place)
+  and that only the update allows waits for the review, and the other
+  waiting starts go on without it. It begins shortly after the approval.
+  When somebody denies the update, it ends as `denied` in
+  `workflow_events_dropped`, also when the update is approved later.
+- Events with a [key](triggers.md#keyed-starts) wait for the review in the
+  same way. An event that only the update allows stays in the queue of its
+  key, in its order, and the key's other events pass it: the first that the
+  version before allows starts the next run. After the approval, the waiting
+  events start a run, or a `collect` of the run that has the key takes them.
+  After a denial they end as `denied` once no run has the key. They keep the
+  time of their queue (`queue.ttl_seconds`).
 - When the update takes away or replaces something that the version before
   needs, such as an operation, a connection, a host or the `identity`, that
   version stops too: its starts are refused with `GRANT_EXCEEDED` and the
@@ -988,6 +1005,15 @@ version before again.
 Turning `require_review` on is such an update too: the version that ran
 without a review goes on until the new one is approved. An update that turns
 it off runs at once.
+
+**With `require_review`, no run gets an event that no approved policy
+allows,** whether or not an update waits. A `collect` leaves such an event in
+the queue of its key and takes the allowed ones behind it. One that an
+approved policy no longer allows ends as `denied` once no run has the key.
+While the policy is off, or nothing approved may run, a `collect` takes
+nothing and the events wait. Held events count in `queue.max_total`, but not
+in `queue.max_per_key` once a `collect` looked at them, so they don't keep
+allowed events out.
 
 The [activation status](#check-activation-status) shows both versions. Its
 `state` is that of the update, and `standing` is the version that new starts
