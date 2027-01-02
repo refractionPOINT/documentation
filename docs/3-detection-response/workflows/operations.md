@@ -893,23 +893,31 @@ while the region held back a burst, and are absent when there were none.
 wait for the next hour because the organization reached its
 [shared start limit](governance.md#admission). In a very large burst it
 can miss some. It also counts the alerts that wait above an
-[hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow.
-They are never in `refusals_last_hour`.
+[hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow,
+and the [starts that wait for a place](triggers.md#starts-that-wait-for-a-place),
+once each: the same request again doesn't count again. Under heavy load it
+can count a few rule starts too many. They are never in `refusals_last_hour`.
 
-Four numbers are about starts by D&R rules that
-[could not begin at once](triggers.md#when-a-start-cant-begin-at-once).
+Four numbers are about starts that
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once):
+alerts of D&R rules, and the
+[starts that wait for a place](triggers.md#starts-that-wait-for-a-place).
 Each is missing when there is none.
 
 - `late_starts_last_hour`: the starts that ran after they came through the
   queue for late starts, however short the wait.
 - `last_late_start_ms`: when the last of them was taken.
-- `lost_starts_last_hour`: every alert of a D&R rule that never ran. It
-  waited longer than `max_start_delay_seconds` allows, came to its last try
-  or could not be queued, or a limit refused it at once. Each counts once,
-  and `starts_waiting_for_limit` below splits the number by cause. With one,
+- `lost_starts_last_hour`: every start that was taken in and never ran. An
+  alert of a D&R rule is in it when it waited longer than
+  `max_start_delay_seconds` allows, came to its last try or could not be
+  queued, or a limit refused it at once. A start by a rule, a webhook or a
+  schedule that waited for a place is in it when its time was over, or a
+  stop, a pause or a used-up run budget ended it. So is each keyed event
+  that a stop drops. Each counts once, and
+  `starts_waiting_for_limit` below splits the number by cause. With one,
   `state` is `alerting`, also when `alerts` is empty. An alert that a limit
   refused at once is in `refusals_last_hour` too. A start by a webhook, a
-  person or an API key that is refused is not in it: it is only in
+  person or an API key that is refused at once is not in it: it is only in
   `refusals_last_hour`, because its caller has the answer. Also not in it: a
   late start that the policy refuses when it arrives (a paused or inactive
   workflow, a rule that is no longer allowed), and a rule fault in
@@ -945,28 +953,32 @@ covers alerts of D&R rules and the
   do about each.
 - `scope`, for `max_starts_per_hour` and `run_budget`: `workflow` when the
   limit is the workflow's own, `organization` when it is the organization's.
-- `waiting`: how many alerts wait now. It can be a little off for a few hours
+- `waiting`: how many starts wait now. It can be a little off for a few hours
   after a restart in the region. It is 0 for the causes that only lose
-  alerts.
-- `since_ms`: when the first of the waiting alerts matched.
+  starts.
+- `since_ms`: about since when the first of them waits. For an alert of a
+  rule that is when it matched, for a webhook when it was accepted, and for
+  a schedule slot when Workflows took the slot up, moments after its time.
+  It can be a little earlier than the oldest start that waits now, when the
+  first one has already begun.
 - `expired_last_hour`: how many were lost. Together, the entries split
-  `lost_starts_last_hour` by cause. An alert that was lost counts once, with
-  what held the workflow's alerts last. After a restart in the region, it can
-  miss the last few seconds of lost alerts from before the restart.
+  `lost_starts_last_hour` by cause. A start that was lost counts once, with
+  what held the workflow's starts last. After a restart in the region, it can
+  miss the last few seconds of lost starts from before the restart.
 - `last_lost_ms`: when the last of them was lost, which says whether it still
   goes on.
 - `sources`, for `max_events_per_source_hour` only: how many source
   organizations are over the limit now, 1,000 at most.
 
-An alert that finds several limits reached is in the entry of the one that
+A start that finds several limits reached is in the entry of the one that
 held it first. An entry does not mean that the limit is reached. After an
 outage, old alerts can wait or expire because the room is kept for new ones.
 While an hourly limit itself is reached, `state` is `alerting` from the
-first alert that has to wait, with the open alert of that limit, as for
-every other limit. When alerts wait although no hourly limit is reached,
+first start that has to wait, with the open alert of that limit, as for
+every other limit. When starts wait although no hourly limit is reached,
 such as behind `start_pace` or after an outage, `state` stays `ok`, and
 becomes `alerting` once one of them is lost. The field is missing
-when no alert waits or expired.
+when no start waits or expired.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
@@ -1201,10 +1213,14 @@ every check.
 | `denied` | The policy no longer allows the rule, the source organization or the trigger that sent them, or somebody denied the update that a waiting start needed |
 | `invalid_input` | The live release's input schema no longer accepts them |
 | `missing` | The stored event could not be found |
-| `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow. The starts that waited for a place count as lost. |
+| `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow. The keyed events and the starts that waited for a place count as lost, one for each. |
 | `paused` | The policy was paused while starts waited for a place. They count as lost. Events that wait for a key stay. |
 | `run_budget` | A [run budget](governance.md#when-a-run-budget-is-reached) was used up while starts waited for a place. They count as lost. |
 | `summary` | More than 60 drops in a minute, added up in one event |
+
+Only a stop, a pause or a used-up run budget makes a drop count in
+`lost_starts_last_hour`. Keyed events dropped for their age or a denial
+come with this event only.
 
 A full key queue refuses new events, and says so. So does a workflow whose
 waiting events and [starts](triggers.md#starts-that-wait-for-a-place)

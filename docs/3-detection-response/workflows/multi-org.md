@@ -737,8 +737,9 @@ limacharlie workflow fleet attention --kind rule_fault --all
   row has `limits`, with the same entries as `starts_waiting_for_limit` in
   [health](operations.md#numbers), which say what holds or held them; the
   [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to do.
-  It has no `run_id`, `release_sha256` or `state`. `at_ms` is when the first
-  of those that wait matched, or when the last one was lost. A limit itself
+  It has no `run_id`, `release_sha256` or `state`. `at_ms` is the earliest
+  `since_ms` of its entries, about since when the first start waits. When
+  nothing waits any more, it is when the last one was lost. A limit itself
   need not be reached. These rows too are listed
   and counted only when you ask for them with `--kind start_limit`. Beside
   that count, `start_limit_lost` says how many of these workflows lost starts

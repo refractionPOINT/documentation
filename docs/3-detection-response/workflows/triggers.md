@@ -555,7 +555,8 @@ What you see:
 
 - [Health](operations.md#numbers) has `starts_waiting_for_limit`, with one
   entry for each cause that holds alerts now or held alerts that were lost,
-  and the lost ones in `expired_last_hour`. Each alert counts once: it waits,
+  and the lost ones in `expired_last_hour`. The same entries cover the
+  [starts that wait for a place](#starts-that-wait-for-a-place). Each alert counts once: it waits,
   starts late or is lost, and `lost_starts_last_hour` has every one that was
   lost. An alert that finds several limits reached waits for the one that
   held it first. An alert that was lost counts with what held the workflow's
@@ -612,8 +613,10 @@ What you see:
 ### Starts that wait for a place
 
 A start by a rule, a webhook or a schedule that finds the workflow at
-`max_active` is accepted, and waits in the workflow until a run ends. None is
-lost before `max_start_delay_seconds` is over, 2 hours by default. With `0`
+`max_active` is accepted, and waits in the workflow until a run ends. It
+waits up to `max_start_delay_seconds`, 2 hours by default. A stop, a pause,
+a used-up run budget or a policy that no longer allows it ends it earlier;
+see "What ends it" below. With `0`
 nothing waits, as you chose:
 
 - A rule's start is refused with `START_TOO_OLD`, and counts as lost.

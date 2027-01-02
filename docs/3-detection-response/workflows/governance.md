@@ -168,8 +168,9 @@ What a stop does:
   later: keyed events that wait in the queue and
   [starts that wait for a place](triggers.md#starts-that-wait-for-a-place)
   are dropped (`workflow_events_dropped` with the reason `stopped`), and a
-  schedule skips its slots. The dropped starts count as lost, and so does a
-  rule's start that waited in the queue for late starts.
+  schedule skips its slots. The dropped events and starts count as lost, one
+  for each, and so does a rule's start that waited in the queue for late
+  starts.
 - The [activation status](releases.md#check-activation-status) has `stop`:
   who stopped the workflow, when and why. Its `state` is `revoked` with the
   reason `RELEASE_REVOKED`, so read `stop` first to tell a stop from a
