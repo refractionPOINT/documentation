@@ -393,7 +393,8 @@ Matching happens at two times:
 
 - **When a sensor's package list is new or has changed.** Cloud Security checks that
   sensor, usually within 15 minutes of receiving the list. When many lists
-  change at once, some take longer.
+  change at once, some take longer. The findings show after the security graph's
+  next update: a few minutes for most organizations, longer for very large ones.
 - **About once a day, for every sensor.** This finds CVEs published since the last
   check. It runs after a connection's collection, at most once every 24 hours per
   organization.
