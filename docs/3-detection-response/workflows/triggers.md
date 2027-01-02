@@ -407,14 +407,16 @@ with `CAPACITY_BUSY`; see
   and outage, not one per start.
 - `run get` shows `late_ms`, how many milliseconds later than asked the run
   began. A run that [waited for a place](#starts-that-wait-for-a-place) has
-  it too. It is absent for a run that began on time, for one of an event that
+  it too: for a webhook, counted from when the webhook was accepted. It is absent for a run that began on time, for one of an event that
   waited in the queue of its [key](#keyed-starts), and for one that
   [the start pace](#when-an-organization-starts-very-many-runs) let begin
   later, where `created_ms` and `not_before_ms` say it.
 
 A flow reads the same number as `trigger["late_ms"]`. It is always a number:
-0 for a run that began on time, for every start that neither comes from a
-D&R rule nor from a [schedule](#late-and-missed-slots), and in a child run. Use it to skip an action that is no use any
+the delay of a start by a D&R rule, of a [schedule](#late-and-missed-slots)
+slot, or of a webhook that [waited for a place](#starts-that-wait-for-a-place),
+and 0 for a run that began on time, for every other start, and in a child
+run. Use it to skip an action that is no use any
 more. This flow pages the on-call person only when the alert is less than 10
 minutes old:
 
@@ -612,7 +614,15 @@ What you see:
 A start by a rule, a webhook or a schedule that finds the workflow at
 `max_active` is accepted, and waits in the workflow until a run ends. None is
 lost before `max_start_delay_seconds` is over, 2 hours by default. With `0`
-it is refused at once, as you chose.
+nothing waits, as you chose:
+
+- A rule's start is refused with `START_TOO_OLD`, and counts as lost.
+- A webhook gets HTTP 429, `budget_exceeded` with the reason
+  `LIMIT_REACHED` and the field `max_active`. Nothing is kept, so the sender
+  has to send it again.
+- A schedule slot is skipped, and the schedule goes on with its next slot.
+  It counts in `refusals_last_hour` and comes with `workflow_limit_reached`
+  (`limit: max_active`), not with `workflow_starts_late`.
 
 | Start by | `max_active` | `max_starts_per_hour`, also the organization's | `max_events_per_hour`, `max_events_per_source_hour` |
 | --- | --- | --- | --- |
@@ -940,8 +950,10 @@ says what happens then:
 
 Skipped slots are reported. The organization gets one
 [`workflow_starts_late`](operations.md#health-events) event with
-`trigger: "schedule"` and `too_old`, the number of slots skipped in a row.
-Past 1,000, it means at least 1,000. `max_start_delay_seconds` and
+`trigger: "schedule"` and `too_old`, the number of slots skipped in a row,
+and no `reason`. Past 1,000, it means at least 1,000. A slot that waited for
+a place until its time was over counts in `too_old` of an event with
+`reason: start_limit` instead. `max_start_delay_seconds` and
 `START_TOO_OLD` don't decide whether a slot is late.
 
 A slot that came in time and finds `max_active` or the workflow's
