@@ -731,9 +731,16 @@ Each time a host's state for a rule changes, the extension emits an event throug
 
 | Event | When |
 | --- | --- |
-| `config_finding` | A finding opens for a host (one per instance), or an `error` finding opens or changes its reason. |
+| `config_finding` | A finding opens for a host (one per instance), or an `error` finding opens or changes its reason (after a scan in which the evaluator failed, only once the next scan confirms it, see below). |
 | `config_finding_closed` | A finding closes: the host now passes, the rule no longer applies, or the rule was retired. |
 | `config_finding_subject_not_found` | A finding's subject disappeared (for example its configuration file was deleted), so it can no longer be checked. The finding keeps its history and closes later, when a check proves the problem gone. |
+
+**When the evaluator fails, events wait for the next scan.** Sometimes the evaluator itself fails on a host: it times out, crashes or cannot start, and no rule gets an answer. Every rule is then reported as `error` with a reason that starts with `evaluator_`. The errors show in the web app and in the results right away, but the extension holds their events until the host's next scan:
+
+- A rule that ends in `error` again sends its `config_finding`, once.
+- A rule that gets an answer sends no event for the error. If the answer is a failure, that failure's event is sent as usual.
+
+Only a scan in which no rule got an answer is held. If some rules got an answer, or a rule could not be checked for a reason of its own, every event is sent at once. A host whose scan fails only every other time, that never answers again, or that is not scanned again because scheduled scans are off, shows its errors without sending an event for them. An error never counts as a pass.
 
 A `config_finding` event carries the host (`sid`, `hostname`), the rule (`rule_id`, `signature_version`, `severity`, `title`, `description`), the remediation text, the rule's `standards` and the `references` built from them, the `instance` (and `config_path` when the instance is a path) with its evidence, and the evaluator version that produced it. An `error` finding carries its `reason`, and its title starts with "Could not evaluate". A managed D&R rule reports each `config_finding` as a detection. Because that rule is in your organization, you can tune it, for example to alert only on `high` and `critical`, or to send findings to an output.
 
