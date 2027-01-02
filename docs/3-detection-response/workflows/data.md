@@ -164,8 +164,8 @@ time limit of its step. A search that finds no room to start is refused with
 
 ## Step values
 
-`run io` and the run canvas can show each step's input and output. Three
-things are needed:
+`run io` and the run canvas can show each step's input and output. Step data
+is off by default. Three things are needed:
 
 - The policy sets `inspect_step_values: true` and `inspect_seconds`. It is a
   grant, so turning it on is a new release.
@@ -176,6 +176,25 @@ things are needed:
 inspect_step_values: true
 inspect_seconds: 86400
 ```
+
+In the console, open the workflow, select the **Settings** tab and
+**Edit policy**, and turn on **Keep step data**. **Keep step data for
+(hours)** takes 1 minute to 168 hours, 24 hours by default. Saving writes these
+two settings. A run that began with step data off says "Step data was not
+kept for this run", and links there.
+
+- Turning it on applies to the runs that begin once the new release is
+  active, after its [review](releases.md#optional-review) when the policy
+  asks for one. An older run still answers `inspection_disabled`.
+- Turning it off, once that release is active, also hides the step data of
+  older runs: they answer `authorization_revoked`. Turning it on again shows
+  them again while their window lasts.
+- Only callers with `workflow.evidence.get`, besides `workflow.run.get`, see
+  the values. For anyone else, reading them is refused, and the run canvas
+  shows the steps without their input and output.
+- `inspect_seconds` also bounds [`inspect_fields`](#capture-evidence-deliberately),
+  so the hours apply to both. More hours apply to the runs that begin
+  afterwards. Fewer hours also shorten the window of older runs.
 
 It does not need `inspect_fields`, which only selects the fields that
 `run inspect` returns.

@@ -586,6 +586,31 @@ If the connection or its Secret is what changed, an
 [operation key](actions.md#business-keys-and-receipts) used before that ends as
 `operation_conflict`, and the change is not sent again.
 
+## Activate a saved version in the console
+
+In the console's editor, **Save** appears once a build passes. It stores a
+new version without activating it. The version activated before keeps
+running, and the workflow's page says "Version saved by … on … is not active
+yet."
+
+To activate the saved version, select **Activate this version** right after
+the save, or **Review and activate** on the workflow's page. Both open the
+activation form with the saved version chosen. Check it and select **Save and
+activate**. The new version runs once it is active, after its
+[review](#optional-review) when the policy asks for one; until then the
+version activated before keeps running. Activating needs
+`workflow_policy.get` and `workflow_policy.set`.
+
+While a saved version waits, **Edit** asks which version to open: the saved
+one or the one activated before. If somebody else saved a version after you
+opened the editor, the editor names them and shows what differs. Before you
+can save, select **Replace their version**, or open theirs in a new tab. Your
+own earlier saves from the same editor do not hold you up.
+
+The console finds the code of a saved version in the workflow's recent
+releases, or in the browser that built it. Where it finds neither, it says
+that the code cannot be opened there.
+
 ## Check activation status
 
 ```bash
