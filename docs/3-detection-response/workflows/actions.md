@@ -196,6 +196,7 @@ shows its own words. A code can have its cause after a dot, such as
 | `case_existed` | `cases.create@2` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 | `searches_busy` | `search.query@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
 | `search_service_busy` | `search.query@2` | The same, but the search service had no room for any organization. The step tries again after a pause that grows each time. |
+| `calls_per_second`, `cases_calls_per_second`, `new_cases_per_minute`, `history_reads_per_second`, `cases_busy` | Every call to LimaCharlie | On a step that waits for its turn, or a read in an activity that ended `capacity_busy`: the workflows of the organization reached one of the [limits of calls to LimaCharlie](#limits-of-calls-to-limacharlie). |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -205,7 +206,9 @@ Three more reasons are about timing and versions, not about the request:
   service, or a channel that takes no messages
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
   operations, `cases.create@2` and `cases.note@2` also answer it when the
-  platform could not get a token for the extension at the moment, and
+  platform could not get a token for the extension at the moment, or sends
+  the extension nothing for a while because too many requests to it failed
+  or are under way, and
   `http.get@1`, `http.query@1` and `http.send@1` when the token service of the
   connection is away (`token_unavailable`). Workflows sends
   the same change again under the same key, under the same approval while it
@@ -373,6 +376,36 @@ operation, and the error lists the codes it takes.
 | `sensor.list@2` | `invalid_request` |
 | `sensor.rejoin@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
 | `sensor.tag@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`, `unauthorized_acl_tag` |
+
+## Limits of calls to LimaCharlie
+
+The workflows of an organization make at most 32 calls to LimaCharlie a
+second. These are the reads and actions of steps and the reads in the code of
+activities. Calls over HTTP are not among them: they have
+[limits of their own](http.md#limits). Some services have less room, so some
+calls have a lower limit within the 32:
+
+| `detail_code` | Calls | At most |
+| --- | --- | --- |
+| `calls_per_second` | All calls to LimaCharlie, for each organization that they go to | 32 a second |
+| `cases_calls_per_second` | Calls to Cases: every `cases.` operation, `jira.inspect@1`, `jira.sync@1`, and `extension.read@1` and `extension.request@1` to `ext-cases` | 5 a second |
+| `new_cases_per_minute` | `cases.create@2`, which opens a case | 15 in ten seconds, about 90 a minute |
+| `history_reads_per_second` | Reads of stored events and detections: `event.around@2`, `detection.get@1`, `ioc.prevalence@1` and `entity.activity@1` | 5 a second |
+| `cases_busy` | Calls to Cases by the workflows of all organizations in the region | 10 a second |
+
+The lower limits count for the organization whose workflow calls, also when
+it acts on another organization.
+
+A step above a limit waits as `ready` with reason `capacity` and the
+`detail_code` of that limit. It makes its call when its turn comes, for as
+long as its run has time. Nothing is lost, and there is nothing to do. Steps
+don't get their turn strictly in the order in which they began to wait. A
+`cases.create@2` that first asks for an approval uses one place when it asks
+and another when it opens the case.
+
+The code of an activity that reads from LimaCharlie waits the same way, within
+the activity's own time. When that time ends first, the read fails with
+`capacity_busy` and the same `detail_code`.
 
 ## Business keys and receipts
 

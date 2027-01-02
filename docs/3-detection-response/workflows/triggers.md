@@ -572,6 +572,7 @@ What you see:
   | `max_events_per_hour`, `max_events_per_source_hour` | An hourly limit | Raise it, or make the rule more exact |
   | `start_pace` | The organization asked for [more than its part](#when-an-organization-starts-very-many-runs) | Nothing: they start later. To lose none, raise `max_start_delay_seconds` |
   | `max_active` | As many runs as the policy allows were under way | Raise it, or make the runs shorter |
+  | `review` | Only an update of the policy allows them, and it [waits for its review](releases.md#while-an-update-waits-for-its-review) | Approve or deny the update |
   | `queue_full` | As many events and starts waited in the workflow as it allows, or in the [queue of one key](#keyed-starts) | Raise `max_active`, `queue.max_total` or `queue.max_per_key` |
   | `run_budget`, `scope: workflow` | The workflow used up its runs of the month | Raise the budget of the workflow |
   | `run_budget`, `scope: organization` | The organization used up its runs of the month | Raise the budget of the organization |
