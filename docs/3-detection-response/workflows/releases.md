@@ -950,6 +950,11 @@ before may do only what its own policy and the saved policy both allow:
 - A way to start that the update removes or replaces ends at once. A new one
   begins with the approval. Until then, a start by it is refused with
   `REVIEW_REQUIRED`.
+- A [start that waits for a place](triggers.md#starts-that-wait-for-a-place)
+  and that only the update allows waits for the review, and the other
+  waiting starts go on without it. It begins shortly after the approval.
+  When somebody denies the update, it ends as `denied` in
+  `workflow_events_dropped`, also when the update is approved later.
 - When the update takes away or replaces something that the version before
   needs, such as an operation, a connection, a host or the `identity`, that
   version stops too: its starts are refused with `GRANT_EXCEEDED` and the

@@ -165,15 +165,33 @@ What a stop does:
 - Starts, signals and answers are refused with `WORKFLOW_STOPPED`, and so are
   [read previews](data.md#preview-one-read) and
   [connection checks](actions.md#check-a-connection). Nothing is kept for
-  later: keyed events that wait in the queue are dropped
-  (`workflow_events_dropped` with the reason `stopped`), and a schedule skips
-  its slots.
+  later: keyed events that wait in the queue and
+  [starts that wait for a place](triggers.md#starts-that-wait-for-a-place)
+  are dropped (`workflow_events_dropped` with the reason `stopped`), and a
+  schedule skips its slots. The dropped starts count as lost, and so does a
+  rule's start that waited in the queue for late starts.
 - The [activation status](releases.md#check-activation-status) has `stop`:
   who stopped the workflow, when and why. Its `state` is `revoked` with the
   reason `RELEASE_REVOKED`, so read `stop` first to tell a stop from a
   revocation. A workflow that is `disabled` or `denied` stays so. The
   `workflow_activation_changed` event comes within about 10 minutes. The stop
   itself does not wait for it.
+- When several stops hold a workflow, `stop` is the widest of those that name
+  the workflow itself, or without one, the widest that reaches it through a
+  child. After the lift of that one, the next one shows. `status get` lists
+  the others in `other_stops`, in the order in which they would show, and
+  `other_stops_more` says how many more there are.
+- `status get` also has `earlier_stops`: the stops that ended runs of the
+  workflow and hold it no more, newest first, each with `stop` and who
+  lifted it in `lifted`. What their runs left behind is still there, and
+  `fleet stop-changes` with the stop ID lists it. One without `lifted` is
+  still in force, for a package or a child workflow that the workflow no
+  longer uses. A stop that ended no run of the workflow is not there, nor
+  one that ended only runs that another workflow started as a child. Each
+  stays for 30
+  days after the last of its runs was ended, or longer when such a run had
+  more time left. `earlier_stops_more: true` says that there are more, or
+  that one could not be read.
 
 **A stop takes nothing back.** What the workflow already did stays done.
 Hosts that it isolated stay isolated until someone reconnects them: a step
@@ -463,25 +481,33 @@ available yet.
 `max_active`, `max_starts_per_hour` and the event limits are separate from
 per-run limits and from monthly budgets. A start over a limit is refused
 with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
-[health event](operations.md#health-events) names the limit;
-a keyed event at `max_active` waits as a pending key instead. An alert from
-a D&R rule above `max_starts_per_hour`, `max_events_per_hour` or
-`max_events_per_source_hour` is not refused: it waits for room, up to
-`max_start_delay_seconds`. See
-[Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
+[health event](operations.md#health-events) names the limit. Many starts
+wait instead, up to `max_start_delay_seconds`:
+
+- A start by a D&R rule, a webhook or a schedule at `max_active` waits in
+  the workflow for a place, and a keyed event waits as a pending key. See
+  [Starts that wait for a place](triggers.md#starts-that-wait-for-a-place).
+- An alert from a D&R rule above `max_starts_per_hour`,
+  `max_events_per_hour` or `max_events_per_source_hour` waits for room. A
+  webhook or a schedule above `max_starts_per_hour` waits too. See
+  [Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
+- A start by a person or an API key is refused at once.
 
 A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no
 `max_starts_per_hour`. A workflow that sets one goes by its own number
 alone, so setting it is how to give a workflow more room. The hour is a UTC
-clock hour. Once the shared number is reached, starts by webhooks, people
-and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
-start by a D&R rule waits for the next hour instead, and can begin some
-minutes into it. When that is later than
+clock hour. Once the shared number is reached, starts by people and API
+keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A start by a
+D&R rule waits for the next hour instead, and can begin some minutes into
+it. When that is later than
 [`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once)
 allows, the start is refused with `START_TOO_OLD`, and the rule's
-organization gets a `workflow_trigger_refused` event. Schedules and child
-runs are not refused, and accepted keyed events wait for the next hour. The
+organization gets a `workflow_trigger_refused` event. A webhook without a
+key [waits in the workflow](triggers.md#starts-that-wait-for-a-place). A
+schedule begins at its time although the number is reached, a child run
+goes on because its parent was let in, and accepted keyed events wait for
+the next hour. The
 notice is `workflow_limit_reached` with `reason: organization`, once for each
 hour, for up to three of the workflows that started the most. It also goes to
 their `monitor.channel`, with the reason `start_limit`.
@@ -518,6 +544,9 @@ month ends or somebody sets the limit above the runs of the month. A schedule
 skips its slots and does not make up for them, and the step that starts a
 child run ends `blocked`. Keyed events that already wait stay queued until
 `queue.ttl_seconds` is over.
+[Starts that wait for a place](triggers.md#starts-that-wait-for-a-place)
+end: they count as lost, with `limit: run_budget`, and
+`workflow_events_dropped` has them with the reason `run_budget`.
 
 - The first refused start sends a `workflow_limit_reached`
   [health event](operations.md#health-events) with `limit: run_budget`, the

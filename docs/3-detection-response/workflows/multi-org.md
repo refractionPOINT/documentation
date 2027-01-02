@@ -730,15 +730,20 @@ limacharlie workflow fleet attention --kind rule_fault --all
   has waited longest waits. `--longest-wait` lists the run that has waited
   longest first. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
-- `start_limit` lists workflows, not runs: their alerts wait to start a run,
-  or were lost in this clock hour or the one before and never will. Such a
+- `start_limit` lists workflows, not runs: their alerts, or their
+  [starts that wait for a place](triggers.md#starts-that-wait-for-a-place),
+  wait to start a run, or were lost in this clock hour or the one before and
+  never will. Such a
   row has `limits`, with the same entries as `starts_waiting_for_limit` in
   [health](operations.md#numbers), which say what holds or held them; the
   [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to do.
   It has no `run_id`, `release_sha256` or `state`. `at_ms` is when the first
   of those that wait matched, or when the last one was lost. A limit itself
   need not be reached. These rows too are listed
-  and counted only when you ask for them with `--kind start_limit`.
+  and counted only when you ask for them with `--kind start_limit`. Beside
+  that count, `start_limit_lost` says how many of these workflows lost starts
+  in this clock hour or the one before. The others only have starts that
+  wait, which can still begin.
 - `rule_fault` lists workflows too: starts of D&R rules that
   [didn't fit them](triggers.md#fields-that-can-be-missing) began no run, in
   this clock hour or the one before. Such a row has `rule_faults`, as in
@@ -751,8 +756,10 @@ limacharlie workflow fleet attention --kind rule_fault --all
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. A `failed` row has `reason`, the code of why the run ended, and its
-  `detail_code` when there is one. For a
+  too. A `failed` row has `reason`, the code of why the run ended, its
+  `detail_code` when there is one, and the run's
+  [`failed_at`](operations.md#run-states), the step where it failed, also
+  where `reason` is left out. For a
   `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
@@ -783,6 +790,10 @@ limacharlie workflow fleet attention --kind rule_fault --all
   [`--waits-on`](operations.md#runs-that-failed-or-wait-for-a-person) does: an
   approval of which nobody can tell whether it is yours counts as yours.
   Together they are `approval`, except where a count stopped at 100.
+- `unclear_waiting_for`, beside the count of `unclear`, says the same about
+  those runs: what they wait for beside their outcome. A run is never in
+  both, so `approval` of the two together is how many runs wait for an
+  approval. It is absent when it could not be read.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
   with status 3, because its rows are missing. For the other reasons, see
@@ -803,8 +814,9 @@ limacharlie workflow fleet attention --kind rule_fault --all
   [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
-(`last_run_ms`, `last_state`, and `last_reason` when it ended without
-succeeding), its `open_alerts`, and `connection_problems` when
+(`last_run_ms`, `last_state`, and when it ended without succeeding,
+`last_reason` and `last_failed_at`, the step where it failed), its `open_alerts`,
+and `connection_problems` when
 connections to outside services
 [can't sign in](operations.md#numbers). It also adds
 `day_counted_since_ms`, `starts_last_day` and `failures_last_day`, the same

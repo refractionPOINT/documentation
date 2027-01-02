@@ -120,6 +120,13 @@ filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
 combine. `--from-ms A --until-ms B` lists the runs created from A until just
 before B, in Unix milliseconds.
 
+`run events` lists the history of a run in the order in which it was
+written. The events of one job are in the order in which they happened, and
+those that were written together stand together. Between two jobs written
+together, the order doesn't say which came first. Each event has `use`, what
+its step does, as in the plan. A step that opened a map or a group has the
+same `completed` and `next` as one that ended.
+
 ### Find a run by what it is about
 
 Each run has a `subject`, one line that says what it is about, such as
@@ -707,7 +714,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't hand the request over within 10 minutes, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
+| `send_window_passed` | The platform couldn't hand the request over within 10 minutes, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. The `detail` of the job says that the platform was too slow, and whether anything was sent before, to everybody who may read the run. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
@@ -858,7 +865,8 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `starts_waiting_for_limit`, `rule_faults` (rule starts that
 [began no run](triggers.md#fields-that-can-be-missing)), the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
-code is running now counts in `active`. `needs_resolution` counts the runs
+code is running now counts in `active`. `queued_events` also counts the
+[starts that wait for a place](triggers.md#starts-that-wait-for-a-place). `needs_resolution` counts the runs
 with an outcome that somebody has to [settle](#reconcile-an-unknown-write),
 also runs that ended. They are in neither `active` nor `waiting`, and the
 count stops at 1,000. `health list` pages every workflow of the
@@ -924,12 +932,15 @@ a webhook don't count: their caller gets the refusal. A number can be up to a
 minute behind. It says how often this happens, not exactly how many events
 there were: see [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
-`starts_waiting_for_limit` has one entry for each cause that holds alerts
-now, or held alerts that were lost in this clock hour or the one before:
+`starts_waiting_for_limit` has one entry for each cause that holds starts
+now, or held starts that were lost in this clock hour or the one before. It
+covers alerts of D&R rules and the
+[starts that wait for a place](triggers.md#starts-that-wait-for-a-place):
 
 - `limit`: what held them, one of `max_starts_per_hour`,
   `max_events_per_hour`, `max_events_per_source_hour`, `start_pace`,
-  `max_active`, `queue_full`, `run_budget` and `platform_delay`. The
+  `max_active`, `queue_full`, `run_budget`, `platform_delay`, `stopped` and
+  `paused`. The
   [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to
   do about each.
 - `scope`, for `max_starts_per_hour` and `run_budget`: `workflow` when the
@@ -942,6 +953,8 @@ now, or held alerts that were lost in this clock hour or the one before:
   `lost_starts_last_hour` by cause. An alert that was lost counts once, with
   what held the workflow's alerts last. After a restart in the region, it can
   miss the last few seconds of lost alerts from before the restart.
+- `last_lost_ms`: when the last of them was lost, which says whether it still
+  goes on.
 - `sources`, for `max_events_per_source_hour` only: how many source
   organizations are over the limit now, 1,000 at most.
 
@@ -1020,7 +1033,7 @@ the shorter window it states.
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
 with `run_id`, `state` and `created_ms`. A run that ended without
 succeeding also has `reason`, the same code as the run's own
-[reason](#why-a-run-failed), never a sentence. A run with a step that waits
+[reason](#why-a-run-failed), never a sentence, and the run's `failed_at`. A run with a step that waits
 to be tried again has `next_try_ms`, as in `run get`. A run whose content is under
 an access scope you don't hold, from a
 [rule match on restricted content](triggers.md#from-a-dr-rule), has no
@@ -1133,6 +1146,13 @@ reason `denied`. The approval did its job, so this is no failure:
   `workflow run get` says that a person denied it and exits with 0. In JSON,
   `state` stays `blocked` and `reason` is `denied`. `run start --wait` exits
   with 0 only for a run that completed, so not for a denied one.
+- The run's `denied_step` is the step that the person denied: its `step_id`,
+  and its `use` as in `failed_at`. The two differ for a denial in a map, a
+  group or a child run, where `failed_at` is the step that waited for it.
+  `denied_step` has `workflow` when the step is in a child run, the workflow
+  of that run. When people denied several steps, it is the first. Somebody
+  who may not see the content of the run doesn't get it, because it says why
+  the run ended.
 - These stay failures: a step that the policy does not allow
   (`authorization_revoked`), an approval that nobody answered in time
   (`timed_out`), and a run that asks again for an action that a person denied
