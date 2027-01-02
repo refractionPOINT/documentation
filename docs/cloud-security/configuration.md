@@ -383,12 +383,20 @@ Exploited Vulnerabilities catalog. Off until you create the record, whose body h
 no settings: `{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}`.
 It needs two things:
 
-- **At least one enabled provider connection.** Matching runs after a
-  connection's collection, at most once every 24 hours per organization.
+- **At least one enabled provider connection.** Without one, nothing is matched.
 - **A recent package inventory.** The policy does not ask sensors for one. It uses
   the `os_packages` reports of the last 48 hours, which the
   [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
   extension collects daily by default.
+
+Matching happens at two times:
+
+- **When a sensor's package list is new or has changed.** Cloud Security checks that
+  sensor, usually within 15 minutes of receiving the list. When many lists
+  change at once, some take longer.
+- **About once a day, for every sensor.** This finds CVEs published since the last
+  check. It runs after a connection's collection, at most once every 24 hours per
+  organization.
 
 ```bash
 cat > endpoint-vulns.json <<EOF
