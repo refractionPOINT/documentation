@@ -402,6 +402,8 @@ with `CAPACITY_BUSY`; see
 - A start older than `max_start_delay_seconds` is refused with the reason
   `START_TOO_OLD`. The rule's organization gets a
   [`workflow_trigger_refused`](operations.md#health-events) event for it.
+  A start that waited [in the workflow](#starts-that-wait-for-a-place)
+  sends none: only the workflow's organization sees that it was lost.
 - The workflow's organization gets one
   [`workflow_starts_late`](operations.md#health-events) event per workflow
   and outage, not one per start.
@@ -612,20 +614,11 @@ What you see:
 
 ### Starts that wait for a place
 
-A start by a rule, a webhook or a schedule that finds the workflow at
-`max_active` is accepted, and waits in the workflow until a run ends. It
-waits up to `max_start_delay_seconds`, 2 hours by default. A stop, a pause,
-a used-up run budget or a policy that no longer allows it ends it earlier;
-see "What ends it" below. With `0`
-nothing waits, as you chose:
-
-- A rule's start is refused with `START_TOO_OLD`, and counts as lost.
-- A webhook gets HTTP 429, `budget_exceeded` with the reason
-  `LIMIT_REACHED` and the field `max_active`. Nothing is kept, so the sender
-  has to send it again.
-- A schedule slot is skipped, and the schedule goes on with its next slot.
-  It counts in `refusals_last_hour` and comes with `workflow_limit_reached`
-  (`limit: max_active`), not with `workflow_starts_late`.
+A start by a D&R rule, a webhook or a schedule that finds the workflow at
+`max_active` is accepted, and waits in the workflow until a run ends.
+Webhooks and schedules also wait there for the workflow's
+`max_starts_per_hour`. A start waits up to `max_start_delay_seconds`, 2
+hours by default.
 
 | Start by | `max_active` | `max_starts_per_hour`, also the organization's | `max_events_per_hour`, `max_events_per_source_hour` |
 | --- | --- | --- | --- |
@@ -639,77 +632,39 @@ nothing waits, as you chose:
   `outcome: pending` and `state: pending`, and no `run_id`: there is no run
   yet. The same request again, with the same idempotency key or delivery ID,
   gets the same answer and waits once.
-- **When it starts:** as soon as a run ends, or shortly after the limit has
-  room for another reason, such as a higher `max_active`. The start that
-  waited longest goes first, together with the pending keys, and as many
-  start at once as there is room for. While starts wait, a new one by a
-  rule, a webhook or a schedule goes behind them, also when a place is free.
-  This is not exact: after a quiet time, a new start can take a free place
-  before them. A person or an API key always takes a free place at once.
-  Each workflow has a list of its own, so no workflow holds up the starts of
-  another. A rule's start that was in the queue for late starts and then
-  finds the workflow at `max_active` joins this list, in the order of the
-  matches.
+- **Order:** the start that waited longest goes first when a run ends. New
+  starts by rules, webhooks and schedules go behind those that wait. A
+  person or an API key takes a free place at once. Each workflow has a list
+  of its own.
 - **What it starts with:** the policy and the release of the moment it
-  begins. `late_ms` of the run says how much later than asked it began. Each
-  slot of a schedule that waits is a run of its own, and its `late_ms`
-  counts from its slot.
-- **What ends it:** its time (`max_start_delay_seconds`), a
-  [stop](governance.md#emergency-stop), a pause of the policy, or a used-up
-  [run budget](governance.md#when-a-run-budget-is-reached). Each of these
-  starts counts as lost, in `lost_starts_last_hour` and in the
-  `expired_last_hour` of an entry of `starts_waiting_for_limit`: that of the
-  limit it waited for, or `stopped`, `paused` or `run_budget`. A stop, a
-  pause or a budget also sends
-  [`workflow_events_dropped`](operations.md#health-events) with that reason.
-  A start whose time is over sends
-  [`workflow_starts_late`](operations.md#health-events) with
-  `reason: start_limit` and counts in `too_old`, also while starts before it
-  still wait. A start that the policy no longer allows, because its rule,
-  its source organization or its trigger left the policy, or whose inputs
-  the live release doesn't take, is dropped with the reason `denied` or
-  `invalid_input`. It doesn't count as lost.
-- **What doesn't end it:** anything that lets the workflow start nothing for
-  now, such as a policy that is off or not valid, a missing release, or a
-  review that it needs. The starts wait for that too, until their time is
-  over. When only an update that waits for its
-  [review](governance.md#review) allows a start, that start waits for the
-  review, and the others go on without it. It begins shortly after the
-  approval. When somebody denies the update, it ends as `denied` in
-  `workflow_events_dropped`, also when the update is approved later.
-- **How many can wait:** they count in `queued_events` of the
-  [health](operations.md#numbers) and in `queue.max_total`. When that is
-  reached, a webhook is refused with `QUEUE_FULL`, a slot of a schedule is
-  lost, and a rule's start waits in the queue for late starts, with
-  `limit: queue_full`. `workflow queue list` counts them in `queued`, but
-  lists only keys.
+  begins. `late_ms` of the run, and `trigger["late_ms"]` in the flow, say
+  how late it began. A schedule slot counts from its slot.
+- **What ends it:** its time, a [stop](governance.md#emergency-stop), a
+  pause of the policy or a used-up
+  [run budget](governance.md#when-a-run-budget-is-reached). Then the start
+  is lost. A start that the policy or the live release no longer allows is
+  dropped, and is not lost. A policy that is off, a missing release or a
+  [review](governance.md#review) doesn't end it: it waits for those too. A
+  start that only an update under review allows waits for that review, and
+  ends when somebody denies the update.
+- **With `max_start_delay_seconds: 0`** nothing waits. A rule's start is
+  refused with `START_TOO_OLD`, a webhook gets HTTP 429 (`budget_exceeded`,
+  `LIMIT_REACHED`), and a schedule slot is skipped.
+- **How many can wait:** as many as `queue.max_total` allows, together with
+  the keyed events. Past that, a webhook is refused with `QUEUE_FULL`, a
+  schedule slot is lost, and a rule's start waits in the queue for late
+  starts.
 
-#### Where each start shows
-
-This table is where a waiting start shows, from the moment it waits to its
-end. The [health](operations.md#numbers) numbers and the
-[health events](operations.md#health-events) follow it.
-
-| What happens | A D&R rule's start | A webhook | A schedule slot |
-| --- | --- | --- | --- |
-| It waits | Once in `starts_held_last_hour`. In the entry of its limit in `starts_waiting_for_limit` (`waiting`, `since_ms`), and in the [`start_limit` row](multi-org.md#a-view-over-all-organizations) of `fleet attention` | The same | The same |
-| The first one waits for `max_active` or `queue_full` | `workflow_limit_reached` with `starts_wait: true`, once. `state` is `alerting`, with an open alert of that limit | The same | The same |
-| The last one got its place | `workflow_limit_cleared` about a minute later. `state` goes back to `ok` unless a start was lost in the last hour or another alert is open | The same | The same |
-| It begins late | `late_ms` of the run and `trigger["late_ms"]`, `late_starts_last_hour` and `last_late_start_ms`, and from a minute late, `count` and `late_ms` of `workflow_starts_late` with `reason: start_limit` | `late_ms` of the run and `trigger["late_ms"]`, and from a minute late, `count` and `late_ms` of `workflow_starts_late` | `late_ms` of the run and `trigger["late_ms"]` only |
-| Its time is over | Lost: `lost_starts_last_hour`, `last_lost_start_ms`, and `expired_last_hour` and `last_lost_ms` of the entry of its limit. `too_old` of `workflow_starts_late` with `reason: start_limit`. `state` is `alerting` for this clock hour and the next. The rule's organization gets no `workflow_trigger_refused` | The same | The same |
-| A stop, a pause or a used-up run budget ends it | Lost, as above, in the entry `stopped`, `paused` or `run_budget`, and `workflow_events_dropped` with that reason. No `workflow_starts_late` | The same | The same |
-| The policy or the release no longer allows it | `workflow_events_dropped` with `denied` or `invalid_input` only. Not lost, and in no entry | The same | The same |
-| `max_start_delay_seconds` is `0` | Refused with `START_TOO_OLD`: lost, and in `refusals_last_hour` | HTTP 429, in `refusals_last_hour` only | Skipped, in `refusals_last_hour`, with `workflow_limit_reached` |
-
-`refusals_last_hour.max_active` never counts a start that waits in the
-workflow. It counts the refusals in the last row, starts by people and API
-keys, each try of a parent workflow to start a child that finds no place,
-and a keyed event that finds no place. Such an event is not lost: it waits
-as a pending key, and counts once, when it is the first of its key.
-
-For an hourly limit, a start waits the same way, but `workflow_limit_cleared`
-comes when the clock hour ends, or within about 5 minutes after somebody
-raises the limit.
+Where you see it: [health](operations.md#numbers) has, in
+`starts_waiting_for_limit`, one entry for each cause, with how many wait now
+(`waiting`), about since when (`since_ms`), and how many were lost in this
+clock hour or the one before (`expired_last_hour`).
+[`fleet attention --kind start_limit`](multi-org.md#a-view-over-all-organizations)
+lists these workflows in all your organizations. To be told, build on
+[`workflow_limit_reached`](operations.md#health-events) with
+`starts_wait: true`, which comes when the first start has to wait, or on the
+health `state`, which is `alerting` while starts wait for `max_active` and
+after a start was lost.
 
 ### Fields that can be missing
 
