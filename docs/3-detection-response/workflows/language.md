@@ -689,6 +689,12 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
 - It returns the queued inputs in arrival order, at most `max_items` (1 to
   256) and `max_bytes` (16 KiB to 512 KiB). The event that started the run is
   the run's input, not part of the batch.
+- With [`require_review`](releases.md#while-an-update-waits-for-its-review),
+  `collect` takes only events that an approved policy allows, and leaves the
+  others in the queue. It can then return fewer than `max_items` before `T`,
+  but never none: without an allowed event it waits on. An approval doesn't
+  wake it. It takes what it may at `T`, or when later events of the key
+  arrive.
 - `release=True` (the default) ends the run's ownership of the key when the
   step completes. Later events start a successor, and events already queued
   start one at once. `release=False` keeps the key for another `collect`.

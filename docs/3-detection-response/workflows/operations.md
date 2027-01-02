@@ -724,7 +724,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page and `run io` show what the service said, when the policy allows [step values](data.md#step-values). Fix the request or the account, and start again |
 | `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
-| `capacity_busy` | The organization's or the host's [call limit](http.md#limits), or that of [extension calls](extensions.md#limits), stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
+| `capacity_busy` | The organization's or the host's [call limit](http.md#limits), or that of [extension calls](extensions.md#limits), stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. In the code of an activity, a read of LimaCharlie that waited for its turn until the activity's time ran out; the `detail_code` names the [limit](actions.md#limits-of-calls-to-limacharlie). | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
 | `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
@@ -777,7 +777,9 @@ or `reservation_released` (a person released the
 [hold](#release-a-hold-for-future-changes)). Older jobs can show
 `operator_finding`, a finding that did not move the run. Answer them again.
 A job that still waits shows what it waits for, such as `capacity` or
-`awaiting_approval`.
+`awaiting_approval`. With `capacity` and a `detail_code`, that names the
+[limit of calls](actions.md#limits-of-calls-to-limacharlie) that it waits
+for, and it goes on by itself.
 
 ## The canvas
 
@@ -944,8 +946,9 @@ there were: see [Fields that can be missing](triggers.md#fields-that-can-be-miss
 
 `starts_waiting_for_limit` has one entry for each cause that holds starts
 now, or held starts that were lost in this clock hour or the one before. It
-covers alerts of D&R rules and the
-[starts that wait for a place](triggers.md#starts-that-wait-for-a-place).
+covers alerts of D&R rules, the
+[starts that wait for a place](triggers.md#starts-that-wait-for-a-place),
+and events with a [key](triggers.md#keyed-starts) while no run has the key.
 A workflow shows here, and in the `start_limit` row of `fleet attention`, up
 to about a minute after its first start began to wait, so starts that wait
 less than that may never show. None of them is lost, and the counts of the
@@ -953,20 +956,24 @@ hour are right. Each entry has:
 
 - `limit`: what held them, one of `max_starts_per_hour`,
   `max_events_per_hour`, `max_events_per_source_hour`, `start_pace`,
-  `max_active`, `queue_full`, `run_budget`, `platform_delay`, `stopped` and
-  `paused`. The
+  `max_active`, `review`, `queue_full`, `run_budget`, `platform_delay`,
+  `stopped` and `paused`. `review` is for those that only an update under
+  [review](releases.md#while-an-update-waits-for-its-review) allows, whatever
+  they waited for before. The
   [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to
   do about each.
 - `scope`, for `max_starts_per_hour` and `run_budget`: `workflow` when the
   limit is the workflow's own, `organization` when it is the organization's.
-- `waiting`: how many starts wait now. It can be a little off for a few hours
-  after a restart in the region. It is 0 for the causes that only lose
+- `waiting`: how many starts wait now. A key counts once, not each of its
+  events. For `review` it stops at 10,000. It can be a little off for a few
+  hours after a restart in the region. It is 0 for the causes that only lose
   starts.
 - `since_ms`: about since when the first of them waits. For an alert of a
   rule that is when it matched, for a webhook when it was accepted, and for
   a schedule slot when Workflows took the slot up, moments after its time.
   It can be a little earlier than the oldest start that waits now, when the
-  first one has already begun.
+  first one has already begun. For an hourly limit it is the first start that
+  came to wait in that clock hour, so it can be up to an hour early.
 - `expired_last_hour`: how many were lost. Together, the entries split
   `lost_starts_last_hour` by cause. A start that was lost counts once, with
   what held the workflow's starts last. After a restart in the region, it can
@@ -977,7 +984,10 @@ hour are right. Each entry has:
   organizations are over the limit now, 1,000 at most.
 
 A start that finds several limits reached is in the entry of the one that
-held it first. An entry does not mean that the limit is reached. After an
+held it first. A key that waits for a place is in the entry of the limit
+that holds the workflow's starts now, until about 5 minutes after that limit
+let go. Keys that wait because the runs of the month are used up are only in
+`pending_keys`. An entry does not mean that the limit is reached. After an
 outage, old alerts can wait or expire because the room is kept for new ones.
 While a limit itself is reached, `state` is `alerting` from the first start
 that has to wait, with the open alert of that limit, as for every other
@@ -1635,11 +1645,15 @@ created it again, took the operation out of it, or lowered a limit. Then:
 
 When the connection that the action uses, or its Secret, was changed,
 replaced, turned off or deleted after the run started, the action can't be
-sent any more, although the policy still names the connection. Approving it
-and reading it with `run approval` are refused with `CONNECTION_CHANGED`, and
-the console offers no decision. It can only be denied: use `run decide`
-with `--run-id`, `--approval-id` and `--decision deny`, as above, or cancel
-the run. A denial by somebody who may deny is accepted, and the run ends as
+sent any more, although the policy still names the connection. `run approval`
+says so before anybody tries: it has `cannot_approve: connection_changed`, and
+the rest of the answer is what the run asked for, with the connection that it
+started with. `may_decide` then says whether you may deny it. The list of runs
+doesn't show this; read the approval. An approval is refused with
+`CONNECTION_CHANGED`, until the same record is on again, unchanged. It can
+only be denied: use `run decide` with `--run-id`, `--approval-id` and
+`--decision deny`, as above, or cancel the run. A denial by somebody who may
+deny is accepted, and the run ends as
 `blocked` with the reason `denied`. Start the workflow again if the action is
 still needed. See
 [When to write the policy again](releases.md#when-to-write-the-policy-again).
@@ -2170,29 +2184,39 @@ it again.
 
 ## Recover a failed run
 
-Recovery runs one failed step again and lets the run continue. It works only
-when all of this is true:
+Recovery runs the step that ended a run once more, and the run goes on from
+it. It works only when all of this is true:
 
 - The step is a read or an activity, it ended `failed` or `blocked`, and it is
   not inside a `map`, `spawn` or `group`.
 - The run did not end by a `raise` in a [`Failed` handler](failures.md). The
   handler already acted.
-- It has run fewer than 4 times.
-- The run has stopped, was not cancelled, is not a child, and has no unknown
+- It has run fewer than 4 times, or more for a step that
+  [polls](language.md#ask-until-it-is-ready).
+- The run is over, was not cancelled, is not a child, and has no unknown
   write or open restore.
-- The run's time limit (`run_seconds`) has not passed, and the policy still
-  allows the release.
+- The run's time limit (`run_seconds`) has not passed, the policy still
+  allows the step, and the connection that the step uses is the same.
+- Nobody [stopped](governance.md#emergency-stop) or revoked the workflow
+  since. A run from before a stop never goes on, also after the stop is
+  lifted: recovery is refused with `WORKFLOW_STOPPED`.
 
-Take `job.json` and `at.json` from the [job](#find-one-job) that is `failed` or
-`blocked`.
+The job of such a step has `can_recover: true` in `run jobs`, and `run get`
+prints the command. Then this is enough:
 
 ```bash
-limacharlie --oid "$OID" workflow run recover --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --expected-revision "$(jq -r .revision job.json)" \
-  --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run recover --run-id "$RUN_ID"
 ```
 
-It needs `workflow.run.get`, `workflow.approve` and `workflow.exec`.
+It finds the step, reads what it needs from the run, and prints the request
+on stderr. It needs `workflow.run.get`, `workflow.approve` and
+`workflow.exec`.
+
+Without `can_recover`, recovery would be refused as things are now, or
+Workflows could not find out in time: read the job again. It can still be
+refused with `can_recover` when something changed since, or when the workflow
+has as many active runs as `max_active` allows. To ask for a given job all the
+same, add `--job-id`.
 
 If a write is `unknown`, [reconcile it](#reconcile-an-unknown-write) first and do
 not start a new run. In any other case, fix the cause and start a new run with
@@ -2209,8 +2233,8 @@ the run can fail with `infrastructure` even though the action succeeded.
 Check the receipt before deciding what to do next. An uncertain write still
 requires reconciliation.
 
-If a run recovery request loses its reply, read its receipt or retry with the
-same command identity. A new key is a new command.
+If a run recovery request loses its reply, send exactly the request that the
+command printed again, with `--file`. A new key is a new command.
 
 ## Cancel a run
 

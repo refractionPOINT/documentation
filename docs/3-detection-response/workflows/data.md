@@ -356,6 +356,10 @@ each conflict's reason: `etag_mismatch`, `exists`, `absent` or
 `Workflows(org).change_records(ops=[...], idempotency_key=...)` sends the
 same batch.
 
+A read or a change of a table that does not exist, is disabled or has
+expired answers `NOT_FOUND`, with the field `table`, or `ops[<n>].table` for
+a change. A table that an access tag hides from you answers the same.
+
 ### Change the columns of a table
 
 Change `columns` in the definition while the table is in use. No records are
