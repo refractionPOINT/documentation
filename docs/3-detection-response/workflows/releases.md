@@ -650,8 +650,8 @@ limit, even none, and still have a cursor: go on until the cursor is empty.
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
 (`workflow` or `workflow_policy`) and `name`. Only a caller who may read
-records of that kind sees `record`. `release current` and `workflow history`
-answer the same for a missing policy. They answer exactly the same for a
+records of that kind sees `record`. `release current`, `workflow history` and
+`schedule get` answer the same for a missing policy. They answer exactly the same for a
 policy that an access tag hides, and the message names both possibilities:
 nothing tells you that a hidden policy is there. Only somebody who may see the
 tag is told of it, with `remove_access_tag`. `health get` answers for a hidden
@@ -748,8 +748,9 @@ A connection, Secret or AI agent that changed but is still there is not named:
 reading the status or the live release already makes the new release.
 
 A start of such a release is refused with `STALE_REFERENCES`, `field`
-`<kind>s.<name>`, such as `tables.notes`, the same `remedy`, and a message
-that says what helps, as in the table below. The exception is a start that
+`<kind>s.<name>` with the name that the package gives the record, such as
+`tables.notes`, or `secrets` alone when the name does not fit a field, the
+same `remedy`, and a message that says what helps, as in the table below. The exception is a start that
 uses the version before an update while the update waits for its first
 decision: it is refused with `REVIEW_REQUIRED`; see
 [While an update waits for its review](#while-an-update-waits-for-its-review).
@@ -763,8 +764,13 @@ decision: it is refused with `REVIEW_REQUIRED`; see
 | `fix_child` | "The child workflow `lookup` cannot be started from this one now. Its own status says why, or its policy does not allow it (allow_subflow)." The field is `children.<name>`. |
 | none | "The table `notes` changed, was removed or was disabled since this release was prepared. Enable or restore it, or save the policy again to accept the change." |
 
-`field`, the message and `remedy` need `workflow_policy.get`. A refused save
-of a policy has no `remedy`: its message says what to change.
+A refused start, and every other refusal about such a record, has the same
+`remedy` in the error, and the record in `stale_reference`. `field` has the
+name that the package gives it, such as `connections.api` or `tables.scores`.
+`stale_reference` has the kind and the name of the record itself; for a
+connection whose Secret can't be used, that is the Secret. `field`, the
+message, `remedy` and `stale_reference` need `workflow_policy.get`. A refused
+save of a policy has neither: its message says what to change.
 
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
@@ -799,6 +805,9 @@ the refusal of a save of the policy. `version_because` beside it says why:
 - The first save of a policy never says `expired`, because Workflows has not
   looked at the workflow before. A record that was turned off when it expired
   doesn't say it either.
+- `workflow history` still lists the releases of a workflow whose record is
+  turned off or expired, without a live one. Without a known cause it answers
+  as `release current` does.
 
 ## Optional review
 

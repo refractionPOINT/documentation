@@ -167,8 +167,10 @@ For a read or an action, `timeout_s` is about the outside service: it counts
 from when the request was handed over. If LimaCharlie itself is slow before
 anything was sent, the step waits with the `detail_code` `handoff_slow` and
 is tried again, each time with all of `timeout_s` for the service. It does so
-for about a minute, or for `timeout_s` when that is longer, so a step with a
-limit of 10 seconds can take about a minute longer. A Python step keeps its
+for 10 minutes, or for `timeout_s` when that is longer, so a step with a
+limit of 10 seconds can take about 10 minutes longer. The deadlines of its
+approval and of the run still end it earlier, and so do a cancel, a stop or a
+revocation: then nothing is sent. A Python step keeps its
 own limit. Each time the step waits for something else, such as a limit, its
 turn or a paused region, the clock starts again at the next try. When that
 time is over and no request went out, the step ends `send_window_passed`: nothing was sent, its approval

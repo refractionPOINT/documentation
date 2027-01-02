@@ -328,7 +328,7 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 
 | Field | Meaning |
 | --- | --- |
-| `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` does not count runs in `needs_resolution`. |
+| `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` counts the runs that can still go on: those that are active, waiting, cancelling or restoring, and those in `needs_resolution`, which go on once somebody settles the outcome and then meet the revocation. A run in `needs_resolution` that has ended already, for example by a cancel, is not counted. |
 | `items` | The releases covered, also ones that are no longer live, and also those of workflows whose policy an access tag hides from you: a revocation stops them too. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
@@ -384,8 +384,8 @@ limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 ```
 
 The list has every retained release that uses the record, directly or through
-a child it pins (`via_child`), with its `active_runs`, and totals for the
-whole record: `affected_workflows`, `affected_releases` and `active_runs`. A
+a child it pins (`via_child`), with its `active_runs` (counted as in a
+[revocation preview](#preview-a-revocation)), and totals for the whole record: `affected_workflows`, `affected_releases` and `active_runs`. A
 disabled or expired record still lists the releases bound to it, which says
 who used it, not that its calls work: they are refused while it is disabled
 or expired.

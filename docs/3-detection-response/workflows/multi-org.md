@@ -730,12 +730,14 @@ limacharlie workflow fleet attention --kind rule_fault --all
   has waited longest waits. `--longest-wait` lists the run that has waited
   longest first. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
-- `start_limit` lists workflows, not runs: their alerts wait for room in an
-  [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
-  expired while they waited, in this clock hour or the one before. Such a row
-  has `limits`, with the same entries as `starts_waiting_for_limit` in
-  [health](operations.md#numbers), and no `run_id`, `release_sha256` or
-  `state`. The limit itself need not be reached. These rows too are listed
+- `start_limit` lists workflows, not runs: their alerts wait to start a run,
+  or were lost in this clock hour or the one before and never will. Such a
+  row has `limits`, with the same entries as `starts_waiting_for_limit` in
+  [health](operations.md#numbers), which say what holds or held them; the
+  [table of causes](triggers.md#alerts-above-an-hourly-limit) says what to do.
+  It has no `run_id`, `release_sha256` or `state`. `at_ms` is when the first
+  of those that wait matched, or when the last one was lost. A limit itself
+  need not be reached. These rows too are listed
   and counted only when you ask for them with `--kind start_limit`.
 - `rule_fault` lists workflows too: starts of D&R rules that
   [didn't fit them](triggers.md#fields-that-can-be-missing) began no run, in
@@ -755,9 +757,11 @@ limacharlie workflow fleet attention --kind rule_fault --all
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
 - A `waiting` or `unclear` row has `waits_for`: everything that its run waits
-  for a person with, each once. The words are `approval_on_caller` or
-  `approval_on_others`, `answer`, `signal`, `outcome` and `unknown`, as in the
-  counts below. A `waiting` row always has it. An `unclear` row can lack the
+  for a person with, each once. It has one of `approval_on_caller` (you may
+  decide one of its approvals), `approval_on_others` (you may decide none)
+  and `approval` (nobody can tell), then `answer`, `signal`, `outcome` and
+  `unknown`. Show a row with `approval` to yourself too: the counts below
+  count it in `approval_on_caller`. A `waiting` row always has it. An `unclear` row can lack the
   whole field, when its other waits could not be read in time. When there,
   `waits_for` is never empty, and that of an `unclear` row always has
   `outcome`. The row's `state` names only one of the waits, and stays
